@@ -4,7 +4,8 @@
     python3 toolkit/labels.py CODE [week ...]      drawings of a course (project for the project)
     python3 toolkit/labels.py --text FILE [line ...]
 
-For every drawing it prints each word, the place of its middle, and the id and fill of the topmost filled shape there."""
+For every drawing it prints each word, the place of its middle, and the id and fill of the topmost filled shape there. The small white
+disk or box that carries a number does not count: what lies under it does."""
 import glob, os, sys
 R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 sys.path.insert(0, os.path.join(R, 'toolkit'))
@@ -21,11 +22,13 @@ def inside(pt, pts):
     return c
 
 
-def under(shapes, x, y):
+def under(shapes, x, y, size=13):
     for s in reversed(shapes):
         if not s.get('fill'):
             continue
         k = s['k']
+        if s['fill'] in ('white', 'none', 'paper') and ((k == 'circle' and s['r'] <= 1.2 * size) or (k == 'rect' and s['h'] <= 2 * size)):
+            continue      # the disk or box behind a number
         if (k == 'poly' and inside((x, y), s['pts'])) or (k == 'rect' and s['x'] <= x <= s['x'] + s['w'] and s['y'] <= y <= s['y'] + s['h']) \
                 or (k == 'circle' and (x - s['cx']) ** 2 + (y - s['cy']) ** 2 <= s['r'] ** 2) or (k == 'curve' and s.get('closed') and inside((x, y), drawfmt.smooth(s['pts'], True))):
             return s
@@ -43,7 +46,7 @@ def report(path, lines=()):
                 continue
             w, a = drawfmt.text_width(s['text'], s.get('size', 13)), s.get('anchor', 'start')
             cx = s['x'] + (0 if a == 'middle' else w / 2 if a == 'start' else -w / 2)
-            u = under(d['shapes'], cx, s['y'])
+            u = under(d['shapes'], cx, s['y'], s.get('size', 13))
             print('   %-36r at %6.1f,%6.1f on %s' % (s['text'], cx, s['y'], (u.get('id') or 'a shape without a name') + ', ' + str(u.get('fill')) if u else 'nothing'))
 
 

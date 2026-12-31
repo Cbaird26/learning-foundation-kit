@@ -18,6 +18,7 @@ AUDITS = [
     ('terms', [], 'standard words of the subject that the course never uses'),
     ('hotspot_words', [], 'a hotspot prompt that never says in words where its marked places lie'),
     ('hotspot_labels', [], 'a letter or number that lies outside the region it names'),
+    ('unit_labels', [], 'the number of a bed that stands on two different fills (a map in colors beside a section in patterns is meant)'),
     ('curve_hit', [], 'a curve to click that counts only along part of its length'),
     ('figure_reuse', [], 'a hotspot that shows the figure of the article again'),
     ('giveaway', [], 'an article line that hands over an answer'),

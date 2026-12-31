@@ -5,6 +5,8 @@
   const s12N = function (x, d) { return Number(fx(x, d || 0)).toLocaleString('en-US', { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 }).replace('-', '−'); };
   const s12T = function (x, d) { return s12N(x, d).replace(/,/g, '{,}').replace('−', '-'); };
   const s12P = function (x, d) { return x < 0 ? '(' + s12T(x, d) + ')' : s12T(x, d); };
+  // a length in text to three significant figures, rounded once
+  const s12F = function (v) { const w = Number(v.toPrecision(3)); return s12N(w, w < 100 ? 1 : 0); };
   const s12Sin = function (a) { return Math.sin(E().rad(a)); }, s12Cos = function (a) { return Math.cos(E().rad(a)); }, s12Tan = function (a) { return Math.tan(E().rad(a)); };
   // a direction in three digits, and in words
   const s12Az = function (a) { return ('00' + ((Math.round(a) % 360 + 360) % 360)).slice(-3); };
@@ -59,7 +61,7 @@
       return num({ prompt: land[0] + land[1] + ' the top of ' + g[0] + ' crops out and dips ' + dip + '° toward the ' + way + '. From the outcrop toward the ' + way + ' the ground ' + (side === 0 ? 'is level' : side > 0 ? 'rises steadily at ' + a + '°' : 'falls steadily at ' + a + '°') + '. A drill rig can go ' + most + ' m straight down. What is the greatest distance from the outcrop, measured on the map, at which a hole can still reach the bed? Answer in meters, to three significant figures.',
         answer: x, sf: 3, unit: 'm', hints: [side ? 'With each meter toward the ' + way + ' both the bed and the ground change their elevation. By how much does the depth grow?' : 'How much deeper does the bed lie with each meter down the dip?', side ? 'The bed drops by ' + tex('\\tan\\delta') + ' for each meter. ' + (side > 0 ? 'Rising ground adds its own tangent to that.' : 'Falling ground takes its own tangent away from that.') : 'Solve ' + tex('d = x\\tan\\delta') + ' for ' + tex('x') + '.'],
         why: (side ? 'For each meter the bed drops ' + tex('\\tan ' + dip + '^\\circ = ' + fx(s12Tan(dip), 4)) + ' m and the ground ' + (side > 0 ? 'climbs ' : 'drops ') + tex('\\tan ' + a + '^\\circ = ' + fx(s12Tan(a), 4)) + ' m, so the depth grows by ' + fx(per, 4) + ' m and ' + tex('x = ' + most + '/' + fx(per, 4) + ' = ' + three(x)) : tex('x = \\dfrac{' + most + '}{\\tan ' + dip + '^\\circ} = ' + three(x))) + ' m. ' +
-          (side > 0 ? 'On level ground the limit would lie farther out, at ' + s12N(Number((most / s12Tan(dip)).toPrecision(3))) + ' m.' : side < 0 ? 'On level ground the limit would lie closer in, at ' + s12N(Number((most / s12Tan(dip)).toPrecision(3))) + ' m.' : 'If the bed dipped twice as steeply, the limit would lie closer in, at ' + s12N(Number((most / s12Tan(2 * dip)).toPrecision(3))) + ' m.'),
+          (side > 0 ? 'On level ground the limit would lie farther out, at ' + s12F(most / s12Tan(dip)) + ' m.' : side < 0 ? 'On level ground the limit would lie closer in, at ' + s12F(most / s12Tan(dip)) + ' m.' : 'If the bed dipped twice as steeply, the limit would lie closer in, at ' + s12F(most / s12Tan(2 * dip)) + ' m.'),
         meta: { kind: kind, py: 'earth.solve(lambda x: x * math.sin(math.radians(' + dip + (side ? (side > 0 ? ' + ' : ' - ') + a : '') + ')) / math.cos(math.radians(' + dip + '))' + (a ? ' / math.cos(math.radians(' + a + '))' : '') + ' - ' + most + ', 1, 1e5)' } });
     }
     if (kind === 'core log') {
@@ -76,7 +78,7 @@
     // sites around an outcrop, each by its angle from the direction of dip: the right one is hardly down the dip, whatever its distance
     const strike = 5 * r.int(0, 71), down = strike + 90, dip = r.int(10, 30), s = r.pick([-1, 1]), what = r.pick(['gypsum', 'coal', 'limestone', 'quartzite']);
     const site = [[s * r.int(56, 76), r.step(340, 900, 10)], [180 + r.pick([-1, 1]) * r.int(0, 50), r.step(140, 560, 10)], [r.pick([-1, 1]) * r.int(0, 14), r.step(260, 620, 10)], [-s * r.int(24, 44), r.step(330, 900, 10)]], c = site.map(function (q) { return q[1] * s12Cos(q[0]); }), L = site.map(function (q) { return q[1]; });
-    if (c[0] < 100 || c[2] < 1.25 * c[0] || c[3] < 1.25 * c[0] || !spread([c[2], c[3]], 0.05) || !spread(L, 0.03)) again();
+    if (c[0] < 100 || c[2] < 1.25 * c[0] || c[3] < 1.25 * c[0] || !spread([c[2], c[3]], 0.05) || !spread(L, 0.03) || Math.min.apply(null, L) === L[0]) again();
     const at = site.map(function (q) { return s12Az(down + q[0]); }), say = function (k) { return L[k] + ' m from the outcrop, on a bearing of ' + at[k]; }, deep = c.map(function (x) { return x * s12Tan(dip); });
     s12Same(fx(roundTo(c[0], 0) * s12Tan(dip), 0), fx(deep[0], 0));
     return mc(r, { prompt: 'On a level plain in an invented area the top of a bed of ' + what + ' is exposed at one place and covered by soil everywhere else. The bed is a plane with strike ' + s12Az(strike) + ' and dip ' + dip + ' (dips ' + s12Toward(down) + '). A vertical hole can be drilled at one of four places. At which of them would it reach the bed at the least depth?',
@@ -140,14 +142,14 @@
         meta: { kind: kind, py: '[x for g, t, b in (' + order.map(function (k) { return '(' + [gr[k], zt[k], zb[k]].join(', ') + ')'; }).join(', ') + ') for x in (g - b, min(g, t) - b)]' } });
     }
     // four places: the least depth, a higher bed under high ground, the place that a lost minus sign favors, and either the lowest ground over a deep bed or
-    // a second high bed under still higher ground
+    // a second high bed under still higher ground; then the place of the lost minus sign has the lowest ground, so that the lowest ground is never the right one
     const G0 = r.int(160, 420), Z0 = -10 * r.int(6, 24), hill = [G0 + r.int(55, 140), Z0 + 10 * r.int(1, 4)], valley = r.int(0, 1) === 1, last = valley ? [G0 - r.int(18, 70), Z0 - 10 * r.int(4, 12)] : [hill[0] + r.int(12, 60), Z0 + 10 * r.int(1, 5)];
-    const place = [[G0, Z0], hill, last, [G0 + r.int(-10, 40), Z0 - 10 * r.int(13, 20)]], dep = place.map(function (p) { return p[0] - p[1]; }), lost = place.map(function (p) { return p[0] + p[1]; }), high = !valley && last[1] > hill[1] ? last : hill;
-    if (dep.slice(1).some(function (x) { return x < 1.05 * dep[0] || x < dep[0] + 14; }) || !spread(dep, 0.02) || Math.max(hill[1], last[1]) >= 0 || hill[1] === last[1] || last[0] < 40 || lost[3] !== Math.min.apply(null, lost)) again();
+    const place = [[G0, Z0], hill, last, [valley ? G0 + r.int(-10, 40) : G0 - r.int(15, 60), Z0 - 10 * r.int(13, 20)]], dep = place.map(function (p) { return p[0] - p[1]; }), lost = place.map(function (p) { return p[0] + p[1]; }), high = !valley && last[1] > hill[1] ? last : hill;
+    if (dep.slice(1).some(function (x) { return x < 1.05 * dep[0] || x < dep[0] + 14; }) || !spread(dep, 0.02) || Math.max(hill[1], last[1]) >= 0 || hill[1] === last[1] || last[0] < 40 || Math.min.apply(null, lost.slice(0, 3)) < lost[3] + 5) again();
     const say = function (p) { return 'Ground at ' + p[0] + ' m, contour reading ' + s12N(p[1]) + ' m'; };
     return mc(r, { prompt: 'An invented map shows ' + r.pick(s12Tops.slice(0, 3))[0] + ' by contours of its elevation, all of them below sea level. A company can drill at one of four places. For each, the choices give the elevation of the ground and the contour that passes there. Where does the drill reach the bed at the least depth?',
       right: say(place[0]), wrong: place.slice(1).map(say),
       hints: ['Neither the highest part of the bed nor the lowest ground settles it alone.', 'Depth is the elevation of the ground minus the elevation of the bed. Mind the minus signs.'],
-      why: 'The depths are ' + place.map(function (p, k) { return tex(p[0] + ' - (' + p[1] + ') = ' + dep[k]); }).join(', ').replace(/, ([^,]*)$/, ' and $1') + ' m, and the least is ' + dep[0] + ' m. The bed is highest where the ground is at ' + high[0] + ' m, but there the hole starts on high ground. ' + (valley ? 'The lowest ground, at ' + last[0] + ' m, lies over a deeper part of the bed. ' : '') + 'Dropping the minus signs would favor the place with the contour ' + s12N(place[3][1]) + ' m, where the bed is deepest of all.',
+      why: 'The depths are ' + place.map(function (p, k) { return tex(p[0] + ' - (' + p[1] + ') = ' + dep[k]); }).join(', ').replace(/, ([^,]*)$/, ' and $1') + ' m, and the least is ' + dep[0] + ' m. The bed is highest where the ground is at ' + high[0] + ' m, but there the hole starts on high ground. ' + (valley ? 'The lowest ground, at ' + last[0] + ' m, lies over a deeper part of the bed. Dropping the minus signs would favor the place with the contour ' + s12N(place[3][1]) + ' m, where the bed is deepest of all.' : 'The lowest ground, at ' + place[3][0] + ' m, lies over the deepest part of the bed, and dropping the minus signs would favor that same place.'),
       meta: { kind: kind } });
   };

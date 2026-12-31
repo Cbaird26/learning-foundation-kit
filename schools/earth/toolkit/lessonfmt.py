@@ -42,6 +42,24 @@ class FormatError(Exception):
     pass
 
 
+def bare_percent(line):
+    r"""A percent sign needs its backslash inside math only. Outside math the page would print it: 4\% becomes 4%."""
+    if '\\%' not in line:
+        return line
+    out, math, i = [], False, 0
+    while i < len(line):
+        c = line[i]
+        if c == '\\' and i + 1 < len(line):
+            out.append('%' if line[i + 1] == '%' and not math else line[i:i + 2])
+            i += 2
+            continue
+        if c == '$':
+            math = not math
+        out.append(c)
+        i += 1
+    return ''.join(out) if not math else line      # math that runs over the end of the line is left as it is
+
+
 def parse_sections(text):
     sections = []
     cur = None
@@ -58,7 +76,7 @@ def parse_sections(text):
             if line.strip():
                 raise FormatError(f'line {lineno}: text before the first @section')
             continue
-        cur['lines'].append(line)
+        cur['lines'].append(line if fence else bare_percent(line))
     return sections
 
 

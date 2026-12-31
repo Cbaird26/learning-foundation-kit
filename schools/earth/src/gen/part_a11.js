@@ -1,5 +1,5 @@
   // ---------------------------------------------------------------------------------------------------------------------
-  // A11, climate dynamics: equilibrium temperature under a grey layer, feedbacks and their gain, the two-layer model
+  // A11, climate dynamics: equilibrium temperature under a gray layer, feedbacks and their gain, the two-layer model
   // Convention everywhere: N = F - lambda T, with lambda positive when it holds the climate back
   // ---------------------------------------------------------------------------------------------------------------------
   const a11Sig = tex('\\sigma = 5.67\\times10^{-8}\\ \\mathrm{W\\,m^{-2}K^{-4}}'), a11Lam = tex('\\lambda'), a11Gam = tex('\\gamma');

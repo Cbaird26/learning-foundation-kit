@@ -1,0 +1,459 @@
+@lesson
+title: The Kalman filter
+summary: Carry an estimate and its uncertainty forward in time with a model, correct both whenever a measurement arrives, and notice when the filter has stopped listening.
+objective: Derive the forecast and the analysis step for one variable, and write them for several with matrices.
+objective: Explain how a measurement of one variable corrects another that nobody has measured.
+objective: Write a filter that copes with gaps and with measurements of unequal quality, and run it on a real record.
+objective: Test a filter by its innovations, and recognize and cure filter divergence.
+reading: Data Assimilation Fundamentals, by Evensen, Vossepoel and van Leeuwen (2022, open access): the chapter on Kalman filters and 3DVar, and the example of a Kalman filter with a small chaotic model.
+
+@article
+Under an invented wheat field a model keeps count of the water in the soil. Every day 8% is lost and the rain is added. The model drifts, because plants and rain gauges do not behave exactly. Every third day a satellite measures the soil water with an error of 8 mm. How do you keep the best estimate for every day, including the days without a satellite?
+
+Yesterday's posterior, moved forward by the model, is today's prior. That sentence is the whole filter. Rudolf Kalman published it in 1960, and within a few years it helped to navigate the Apollo spacecraft.
+
+### Forecast
+
+Let the state $x$ change as $x_k = M x_{k-1} + u_k + \eta_k$: a share $M$ is kept, a known input $u$ is added, and the **model error** $\eta$ has the variance $Q$. Yesterday's best value was $x^a$ with the error variance $P^a$. The forecast is $x^f = M x^a + u$. Its error is $M$ times the old error plus a new, independent one, so
+
+$$P^f = M^2 P^a + Q .$$
+
+If yesterday gave $100 \pm 10$ mm, $M = 0.92$, 5 mm of rain fell and $\sqrt Q = 3$ mm, then $x^f = 97$ mm and $P^f = 0.846 \times 100 + 9 = 93.6$ mm², or ±9.7 mm.
+
+### Analysis
+
+A measurement $y = x + \epsilon$ arrives, with the variance $R$. Take $x^a = x^f + K(y - x^f)$. The error of $x^a$ is $(1-K)$ times that of the forecast plus $K$ times that of the measurement, and its variance is $(1-K)^2P^f + K^2R$. This is smallest for the **Kalman gain**
+
+$$K = \frac{P^f}{P^f + R}, \qquad\text{and then}\qquad P^a = (1 - K)\,P^f .$$
+
+It is Bayes's rule of week 4 with the forecast as prior. The satellite reads $85 \pm 8$ mm. The surprise $y - x^f = -12$ mm is the **innovation**, $K = 93.6/157.6 = 0.59$, and the **analysis** is $97 - 0.59\times12 = 90$ mm, give or take 6.2 mm. Without a satellite the forecast is the analysis, and the uncertainty grows until the next one.
+
+```drawing
+size 400 268
+title Soil water for 45 days: the truth (dashed), the satellite (red dots), and the filter (blue) with one standard error on either side (gray)
+axes 52 12 334 204 0 45 20 180 xlabel="Day" ylabel="Water in the soil (mm)"
+poly @0,140 @1,176 @2,162.2 @3,149.5 @3,114.6 @4,106.8 @5,98.9 @6,106.3 @6,103 @7,95.6 @8,108.2 @9,100.3 @9,101 @10,93.8 @11,87.1 @12,81 @12,82.6 @13,92.3 @14,85.7 @15,79.6 @15,76.3 @16,71.2 @17,66.3 @18,61.8 @18,53.2 @19,49.9 @20,46.7 @21,43.8 @21,41.3 @22,38.9 @23,76.5 @24,71.2 @24,75.9 @25,70.7 @26,65.9 @27,61.4 @27,56 @28,52.4 @29,79.4 @30,73.9 @30,70.5 @31,83.2 @32,77.4 @33,72 @33,76 @34,70.9 @35,85.9 @36,79.8 @36,79.1 @37,73.7 @38,68.6 @39,63.9 @39,60.6 @40,107.7 @41,99.9 @42,92.7 @42,92 @43,85.5 @44,79.5 @45,80.5 @45,80.1 @45,70.4 @45,68.2 @44,68 @43,74.8 @42,82.3 @42,80.5 @41,88.3 @40,96.9 @39,50.9 @39,51.7 @38,57 @37,62.9 @36,69.4 @36,67.6 @35,74.3 @34,60.1 @33,66.3 @33,59.8 @32,65.8 @31,72.5 @30,60.8 @30,61.6 @29,67.8 @28,41.6 @27,46.2 @27,49.2 @26,54.3 @25,60 @24,66.2 @24,59 @23,64.9 @22,28.1 @21,31.5 @21,31.6 @20,35.2 @19,39.1 @18,43.5 @18,49.5 @17,54.7 @16,60.4 @15,66.6 @15,67.4 @14,74.1 @13,81.4 @12,72.8 @12,68.6 @11,75.4 @10,82.9 @9,91 @9,87.5 @8,95.9 @7,83.9 @6,92.1 @6,91.6 @5,84.2 @4,92.3 @3,100.2 @3,116.9 @2,127.4 @1,138.8 @0,100 fill=gray weight=1 tone=gray
+pline @0,100 @1,139.2 @2,125.8 @3,112.6 @4,106 @5,94.8 @6,101.5 @7,94 @8,105.6 @9,95.6 @10,90 @11,83.2 @12,76.8 @13,85.9 @14,79.6 @15,72 @16,67.2 @17,60.7 @18,54.1 @19,52 @20,43.9 @21,44.7 @22,40.4 @23,76.7 @24,72.3 @25,65.2 @26,57.4 @27,53.4 @28,48.4 @29,75 @30,66.5 @31,83.7 @32,76.5 @33,70.7 @34,62.1 @35,75.5 @36,74.7 @37,72.4 @38,63.4 @39,55.4 @40,100.2 @41,91.3 @42,82.3 @43,72.7 @44,64 @45,67.2 weight=2 dash
+pline @0,120 @1,157.4 @2,144.8 @3,133.2 @3,107.4 @4,99.5 @5,91.5 @6,99 @6,97.5 @7,89.7 @8,102 @9,93.9 @9,96 @10,88.3 @11,81.3 @12,74.8 @12,77.7 @13,86.8 @14,79.9 @15,73.5 @15,71.5 @16,65.8 @17,60.5 @18,55.7 @18,48.4 @19,44.5 @20,40.9 @21,37.7 @21,36.4 @22,33.5 @23,70.7 @24,65.1 @24,71 @25,65.3 @26,60.1 @27,55.3 @27,51.1 @28,47 @29,73.6 @30,67.7 @30,65.7 @31,77.8 @32,71.6 @33,65.9 @33,71.2 @34,65.5 @35,80.1 @36,73.7 @36,74.2 @37,68.3 @38,62.8 @39,57.8 @39,55.8 @40,102.3 @41,94.1 @42,86.6 @42,87.1 @43,80.2 @44,73.7 @45,74.4 @45,75.2 weight=3 tone=blue
+mark @3,101.2 dot size=11 tone=red
+mark @6,95.9 dot size=11 tone=red
+mark @9,99.4 dot size=11 tone=red
+mark @12,82.5 dot size=11 tone=red
+mark @15,68 dot size=11 tone=red
+mark @18,35.9 dot size=11 tone=red
+mark @21,34.2 dot size=11 tone=red
+mark @24,81.2 dot size=11 tone=red
+mark @27,43.9 dot size=11 tone=red
+mark @30,62.1 dot size=11 tone=red
+mark @33,80.3 dot size=11 tone=red
+mark @36,75.2 dot size=11 tone=red
+mark @39,52.2 dot size=11 tone=red
+mark @42,88 dot size=11 tone=red
+mark @45,76.7 dot size=11 tone=red
+```
+
+In the figure the gray band widens from day to day and snaps together at each measurement. The width does not depend on what is measured, only on when, and it soon repeats itself from pass to pass.
+
+### Several variables
+
+With a state vector $\mathbf{x}$, a model matrix $\mathbf{M}$ and measurements $\mathbf{y} = \mathbf{H}\mathbf{x} + \boldsymbol\epsilon$ the same two steps read
+
+$$\mathbf{x}^f = \mathbf{M}\mathbf{x}^a, \qquad \mathbf{P}^f = \mathbf{M}\mathbf{P}^a\mathbf{M}^\mathsf{T} + \mathbf{Q},$$
+
+$$\mathbf{K} = \mathbf{P}^f\mathbf{H}^\mathsf{T}\left(\mathbf{H}\mathbf{P}^f\mathbf{H}^\mathsf{T} + \mathbf{R}\right)^{-1}, \quad \mathbf{x}^a = \mathbf{x}^f + \mathbf{K}(\mathbf{y} - \mathbf{H}\mathbf{x}^f), \quad \mathbf{P}^a = (\mathbf{I} - \mathbf{K}\mathbf{H})\,\mathbf{P}^f .$$
+
+The names have changed since week 4, because data assimilation grew up in other departments:
+
+| Weeks 1–4 | From now on | Name |
+|---|---|---|
+| $\mathbf{m}$, $\mathbf{d}$ | $\mathbf{x}$, $\mathbf{y}$ | state, observations |
+| $\mathbf{G}$ | $\mathbf{H}$ | **observation operator** |
+| $\mathbf{m}_0$, $\mathbf{C}_0$ | $\mathbf{x}^f$, $\mathbf{P}^f$ | forecast, **forecast covariance** (also background) |
+| $\mathbf{C}_d$ | $\mathbf{R}$ | observation error covariance (not the resolution matrix of week 2) |
+
+The entries of $\mathbf{P}^f$ off the diagonal are what makes the method strong. The model creates them. Whoever is uncertain about the speed of an iceberg is, a day later, uncertain about its place in just the same direction. So when the iceberg is found farther east than forecast, the filter raises its estimate of the speed too, although nothing has measured a speed.
+
+### Is it listening?
+
+The filter believes the $Q$ and $R$ that you give it. Test them: over many measurements the innovations should have the mean zero, show no pattern in time, and on average satisfy
+
+$$\frac{(y - x^f)^2}{P^f + R} \approx 1 .$$
+
+```python
+import math
+import random
+import earth
+
+KEEP, Q, R = 0.92, 3.0 ** 2, 8.0 ** 2                 # daily share kept; variances in mm2
+rng = random.Random(1)
+truth, free = 100.0, 120.0                             # storage in the soil; a run without data
+x, P = 120.0, 20.0 ** 2                                # the filter starts from the same poor guess
+miss, z = {'model alone': [], 'satellite': [], 'filter': []}, []
+for day in range(1, 91):
+    rain = rng.expovariate(1 / 25) if rng.random() < 0.3 else 0.0
+    truth = KEEP * truth + rain + rng.gauss(0, 3)
+    free = KEEP * free + rain
+    x, P = KEEP * x + rain, KEEP ** 2 * P + Q          # forecast
+    if day % 3 == 0:                                   # the satellite passes
+        y = truth + rng.gauss(0, 8)
+        S = P + R
+        z.append((y - x) / math.sqrt(S))
+        x, P = x + P / S * (y - x), P * R / S          # analysis
+        miss['satellite'].append(y - truth)
+    miss['model alone'].append(free - truth)
+    miss['filter'].append(x - truth)
+for name, values in miss.items():
+    print(f'{name}: {math.sqrt(earth.mean([v * v for v in values])):.1f} mm')
+print(f'filter says {math.sqrt(P):.1f} mm, innovations {earth.mean([v * v for v in z]):.2f}')
+```
+
+The model alone is off by 8.3 mm, the satellite by 8.5 mm, and the two together by 5.5 mm. The last line prints 0.99, as it should be near 1.
+
+If $Q$ is too small, $P^f$ shrinks with every measurement, $K$ goes to zero, and the filter ignores the data while it reports tiny errors. This is **filter divergence**. The innovations show it: they grow, and they keep one sign. The cure is an honest $Q$.
+
+### Limits
+
+The filter is optimal for linear models with Gaussian errors of known size. For curved models the **extended Kalman filter** moves $\mathbf{x}$ with the full model and $\mathbf{P}$ with its Jacobian. For a study of the past, use the later data as well: a **smoother** runs back through the filter's results. And a weather model with a billion variables has a $\mathbf{P}$ with a billion billion entries. No computer can hold it. How to do without is the subject of the next two weeks.
+
+@example
+title: The speed that nobody measured
+problem: An invented iceberg lies at $0 \pm 1$ km and drifts east at an unknown speed, taken as $0 \pm 5$ km/day. A day later a satellite finds it at $6.0 \pm 1.0$ km. What is its speed? Take $Q = 0$.
+step: The state is (place, speed). In a day the place gains the speed: $\mathbf{M} = \begin{pmatrix}1&1\\0&1\end{pmatrix}$. The forecast is place 0, speed 0.
+step: $\mathbf{P}^f = \mathbf{M}\begin{pmatrix}1&0\\0&25\end{pmatrix}\mathbf{M}^\mathsf{T} = \begin{pmatrix}26&25\\25&25\end{pmatrix}$. The covariance of 25 between place and speed was made by the model.
+step: Only the place is seen, $\mathbf{H} = (1, 0)$, so $S = 26 + 1 = 27$ and $\mathbf{K} = (26/27,\ 25/27)$.
+step: The innovation is 6.0 km. The place becomes $0.963 \times 6.0 = 5.8$ km and the speed $0.926 \times 6.0 = 5.6$ km/day.
+step: The variance of the speed falls from 25 to $25 - 25^2/27 = 1.85$, an error of 1.4 km/day.
+answer: $5.6 \pm 1.4$ km/day, from one position and a model that knows what a speed does.
+
+@example
+title: How long is the memory?
+problem: In the steady rhythm of the article the filter reports ±4.9 mm right after a pass. How uncertain is it just before the next one, and what would one missed pass cost?
+step: The variance after a pass is 23.6 mm². One day later it is $0.846\times23.6 + 9 = 29.0$, then 33.5 and, before the next pass, 37.4 mm²: ±6.1 mm.
+step: If that pass fails, three more days give 40.6, 43.4 and 45.7 mm², or ±6.8 mm.
+step: Without any satellite the variance would climb to the value at which gain and loss balance: $P = 0.846P + 9$, so $P = 58.6$ mm², ±7.7 mm.
+step: With $R = 64$ mm² the gain at an ordinary pass is $37.4/101.4 = 0.37$, and after a missed one $45.7/109.7 = 0.42$. The longer the wait, the more the next measurement counts.
+answer: ±6.1 mm before an ordinary pass, ±6.8 mm after a missed one. A system that forgets its past also forgets its errors, so a gap costs less than one might fear.
+
+@mistakes
+- Letting the measurement change the estimate and forgetting to shrink $P$.
+- Setting $Q = 0$ because the model is good. After a few hundred steps the filter is deaf.
+- Judging the filter by the errors it reports. They follow from $Q$ and $R$, and not from success.
+- Filling a gap with an interpolated "measurement". A day without data needs only a forecast.
+
+@practice table
+prompt: An invented pond keeps 90% of its depth from week to week and gains 10 cm from a spring, so $x^f = 0.90\,x^a + 10$ and $P^f = 0.81\,P^a + Q$ with $Q = 4$ cm². The estimate now is 80 cm with $P^a = 36$ cm². A staff is read every week with $R = 16$ cm²: 90 cm in week 1 and 85 cm in week 2. Work out both weeks. Carry unrounded values, and give the gain to three decimal places and the rest to one.
+header: Week | $x^f$ (cm) | $P^f$ (cm²) | $K$ | $x^a$ (cm) | $P^a$ (cm²)
+cells: 1 | {{82.0}} | {{33.2}} | {{0.675}} | {{87.4}} | {{10.8}}
+cells: 2 | {{88.7}} | {{12.7}} | {{0.443}} | {{87.0}} | {{7.1}}
+check: (lambda st: st(82.0, 33.16, 90) + st(0.9 * st(82.0, 33.16, 90)[3] + 10, 0.81 * st(82.0, 33.16, 90)[4] + 4, 85))(lambda x, P, y: [x, P, P / (P + 16), x + P / (P + 16) * (y - x), 16 * P / (P + 16)])
+hint: $P^f = 0.81 \times 36 + 4$, and $K = P^f/(P^f + 16)$.
+hint: $P^a = (1 - K)\,P^f$. Week 2 starts from the $x^a$ and $P^a$ of week 1.
+solution: Week 1: $x^f = 82.0$, $P^f = 33.16$, $K = 0.6745$, $x^a = 82.0 + 0.6745 \times 8.0 = 87.4$ and $P^a = 10.8$. Week 2: $x^f = 88.7$, $P^f = 12.7$, $K = 0.443$, $x^a = 88.7 - 0.443 \times 3.7 = 87.0$ and $P^a = 7.1$. The staff is as good in week 2 as in week 1, and still it gets less weight, because the forecast has become better. After some more weeks the gain settles near 0.39 and stays there.
+
+@practice matrix
+prompt: A filter follows the water in a soil layer. What does each event do to the Kalman gain $K$ at the next measurement, compared with the same filter without the event?
+column: Raises $K$
+column: Lowers $K$
+column: Leaves $K$ as it is
+row: The satellite is replaced by one with half the error => Raises $K$
+row: The next measurement turns out 20 mm higher than forecast => Leaves $K$ as it is
+row: A second, independent instrument was used just before => Lowers $K$
+row: The analyst doubles the model error variance $Q$ => Raises $K$
+row: A gauge records 40 mm of rain, known exactly and added to the model => Leaves $K$ as it is
+row: The two satellite passes before this one have failed => Raises $K$
+hint: $K = P^f/(P^f + R)$. Which events change $P^f$ or $R$?
+solution: A better satellite lowers $R$ and raises $K$. A larger $Q$ and missed passes both raise $P^f$, and with it $K$. A second instrument has already lowered $P$, so the next one gets less weight. The size of the measurement and a known input change the state and not its uncertainty: neither stands in the formula for $P^f$ or $K$. That is why all gains of a linear filter could be computed before the first measurement is made.
+
+@practice code
+prompt: Follow a quantity and its yearly gain through a real record whose measurements are of very unequal quality. Write `trend_filter(values, errors, shake, wander)`. The state is `(level, rate)`. Each year the level grows by the rate, and both get a random change with the standard deviations `shake` (level) and `wander` (rate): $\mathbf{M} = \begin{pmatrix}1&1\\0&1\end{pmatrix}$ and $\mathbf{Q}$ is diagonal. Only the level is measured, with the standard error of that year from `errors`. Start with the first value and its error, and with a rate of $0 \pm 1$, both independent. A value may be `None`; then there is only a forecast. Return a list with one tuple `(level, level_error, rate, rate_error)` for each year, after its measurement. The last test uses the heat of the upper 700 m of the ocean, 1955 to 2025, in $10^{22}$ J (NOAA).
+starter:
+```python
+import math
+import earth
+
+
+def trend_filter(values, errors, shake, wander):
+    pass
+```
+tests:
+```python
+import earth
+def near(p, q, tol):
+    return len(p) == len(q) and all(abs(a - b) < tol for a, b in zip(p, q))
+ice = trend_filter([0.0, 6.0], [1.0, 1.0], 0.0, 0.0)
+assert ice[0] == (0.0, 1.0, 0.0, 1.0) and near(ice[1], [4.0, 0.8164966, 2.0, 0.8164966], 1e-6)
+zero = trend_filter([2.0, 0.0], [2.0, 1.0], 0.0, 0.0)[1]                 # zero is a measurement
+assert near(zero, [1 / 3, 0.9128709, -1 / 3, 0.9128709], 1e-6)
+gap = trend_filter([10.0, 12.0, None, 15.0], [1.0, 2.0, None, 1.0], 0.5, 0.1)
+assert len(gap) == 4 and near(gap[2], [11.04, 1.954482, 0.32, 0.9273618], 1e-5)
+assert near(gap[3], [14.5914703, 0.9422136, 1.2800449, 0.5001908], 1e-5)
+year, heat, error = earth.data('ocean_heat_700')
+path = trend_filter(heat, error, 1.0, 0.05)
+assert len(path) == 71 and year[45] == 2000
+assert near(path[45], [5.7701, 0.4743, 0.2928, 0.2301], 1e-3)
+assert near(path[70], [22.8193, 0.1678, 0.6121, 0.2268], 1e-3)
+```
+model:
+```python
+import math
+import earth
+
+
+def trend_filter(values, errors, shake, wander):
+    """Kalman filter for a level that grows by a slowly changing rate."""
+    level, rate = values[0], 0.0
+    Pll, Plr, Prr = errors[0] ** 2, 0.0, 1.0
+    path = [(level, math.sqrt(Pll), rate, math.sqrt(Prr))]
+    for value, error in zip(values[1:], errors[1:]):
+        level += rate
+        Pll, Plr, Prr = Pll + 2 * Plr + Prr + shake ** 2, Plr + Prr, Prr + wander ** 2
+        if value is not None:
+            S = Pll + error ** 2
+            gain_l, gain_r, surprise = Pll / S, Plr / S, value - level
+            level, rate = level + gain_l * surprise, rate + gain_r * surprise
+            Pll, Plr, Prr = Pll - gain_l * Pll, Plr - gain_l * Plr, Prr - gain_r * Plr
+        path.append((level, math.sqrt(Pll), rate, math.sqrt(Prr)))
+    return path
+```
+hint: Written out, $\mathbf{M}\mathbf{P}\mathbf{M}^\mathsf{T}$ has the entries $P_{ll} + 2P_{lr} + P_{rr}$, $P_{lr} + P_{rr}$ and $P_{rr}$. Work them out from the old values, all at once.
+hint: With $S = P_{ll} + \text{error}^2$ the gains are $P_{ll}/S$ for the level and $P_{lr}/S$ for the rate. Both use the same innovation.
+solution: In the first test the level is found 6 units higher after a year, and the filter gives 2 of them to the rate, which nobody measured. A missing year leaves the estimate where the model puts it, with larger errors. In the ocean record the measurements of 1955 have an error of 1.7 and those of 2025 one of 0.17, and the filter weighs each year accordingly. It ends at a heat of 22.8 and a gain of $0.61 \pm 0.23$, in units of $10^{22}$ J a year, or about 0.4 W for each square meter of Earth's surface. With `shake = 1.0` the squared innovations average 0.93 of what the filter expects. With `shake = 0` they would be 4.6 times too large: the heat of these upper waters really does jump about from year to year by more than the errors of measurement.
+
+@practice num
+prompt: The level of an invented lake wanders at random from day to day by 2.0 cm (standard deviation of the daily change). A gauge reads it once a day with a random error of 6.0 cm. After many days the filter reaches a steady state with $P^f = P^a + Q$ and $P^a = P^fR/(P^f + R)$. What is the standard error of the analysis then, in cm? Answer to two decimal places.
+answer: 3.188
+check: sqrt(root(lambda p: (p + 4) * 36 / (p + 4 + 36) - p, 0.5, 30))
+tol: 0.01
+unit: cm
+hint: Put $P^a = P^f - Q$ into the second equation. It becomes $P^2 - QP - QR = 0$ for $P = P^f$.
+hint: $Q = 4$ and $R = 36$ cm².
+solution: $P^2 - 4P - 144 = 0$ gives $P^f = 2 + \sqrt{148} = 14.17$ cm², and $P^a = 10.17$ cm², an error of 3.19 cm. That is about half the error of the gauge. The gain is $14.17/50.17 = 0.28$, so the filter averages over the last several days, and it cannot do better, because the lake itself moves on. With $Q = 0$ the error would fall forever, and with a very large $Q$ it would approach the 6.0 cm of the gauge.
+
+@practice hotspot
+prompt: A filter follows the water table of an invented aquifer. Its model knows the rain and the season. The graph shows the innovation of each day (measured minus forecast) divided by $\sqrt{P^f + R}$. The dashed lines are at +2 and −2. Early in the record, on day 23, one point lies far below the lines, and in the last third many points lie low. Five spans of days are marked at the top: span 1 is days 5 to 13, 2 days 19 to 27, 3 days 34 to 42, 4 days 48 to 56, and 5 days 70 to 78. Somewhere near the aquifer a pump was switched on for good, and the model does not know it. Click the span in which that happened.
+drawing:
+```drawing
+size 400 268
+title Normalized innovations of a filter for the water table (invented)
+axes 50 12 336 208 0 81 -5 4 xlabel="Day" ylabel="Innovation"
+line @0,2 @81,2 dash weight=1
+line @0,-2 @81,-2 dash weight=1
+line @0,0 @81,0 weight=1
+mark @1,-1.37 dot size=8 tone=blue
+mark @2,0.22 dot size=8 tone=blue
+mark @3,-0.26 dot size=8 tone=blue
+mark @4,-0.46 dot size=8 tone=blue
+mark @5,0.92 dot size=8 tone=blue
+mark @6,0.06 dot size=8 tone=blue
+mark @7,-0.26 dot size=8 tone=blue
+mark @8,1.71 dot size=8 tone=blue
+mark @9,-0.47 dot size=8 tone=blue
+mark @10,-1.2 dot size=8 tone=blue
+mark @11,-1.31 dot size=8 tone=blue
+mark @12,-0.5 dot size=8 tone=blue
+mark @13,0.63 dot size=8 tone=blue
+mark @14,0.81 dot size=8 tone=blue
+mark @15,1.08 dot size=8 tone=blue
+mark @16,1.76 dot size=8 tone=blue
+mark @17,1.64 dot size=8 tone=blue
+mark @18,0.63 dot size=8 tone=blue
+mark @19,1.29 dot size=8 tone=blue
+mark @20,0.65 dot size=8 tone=blue
+mark @21,-0.5 dot size=8 tone=blue
+mark @22,0.83 dot size=8 tone=blue
+mark @23,-4.3 dot size=8 tone=blue
+mark @24,-0.15 dot size=8 tone=blue
+mark @25,1.96 dot size=8 tone=blue
+mark @26,0.79 dot size=8 tone=blue
+mark @27,-0.41 dot size=8 tone=blue
+mark @28,-0.02 dot size=8 tone=blue
+mark @29,2.29 dot size=8 tone=blue
+mark @30,-0.19 dot size=8 tone=blue
+mark @31,0.76 dot size=8 tone=blue
+mark @32,0.65 dot size=8 tone=blue
+mark @33,0.54 dot size=8 tone=blue
+mark @34,0.62 dot size=8 tone=blue
+mark @35,-0.41 dot size=8 tone=blue
+mark @36,-0.39 dot size=8 tone=blue
+mark @37,-0.1 dot size=8 tone=blue
+mark @38,-0.29 dot size=8 tone=blue
+mark @39,0.83 dot size=8 tone=blue
+mark @40,1.54 dot size=8 tone=blue
+mark @41,-0.8 dot size=8 tone=blue
+mark @42,0.58 dot size=8 tone=blue
+mark @43,-0.89 dot size=8 tone=blue
+mark @44,-0.61 dot size=8 tone=blue
+mark @45,-0.18 dot size=8 tone=blue
+mark @46,0.16 dot size=8 tone=blue
+mark @47,-0.37 dot size=8 tone=blue
+mark @48,-2.46 dot size=8 tone=blue
+mark @49,1.39 dot size=8 tone=blue
+mark @50,-0.21 dot size=8 tone=blue
+mark @51,-0.56 dot size=8 tone=blue
+mark @52,-2.22 dot size=8 tone=blue
+mark @53,-1.28 dot size=8 tone=blue
+mark @54,-2.41 dot size=8 tone=blue
+mark @55,-1.38 dot size=8 tone=blue
+mark @56,-0.19 dot size=8 tone=blue
+mark @57,-2.68 dot size=8 tone=blue
+mark @58,-1.59 dot size=8 tone=blue
+mark @59,-2.87 dot size=8 tone=blue
+mark @60,-0.89 dot size=8 tone=blue
+mark @61,-1.18 dot size=8 tone=blue
+mark @62,-1.08 dot size=8 tone=blue
+mark @63,-2.42 dot size=8 tone=blue
+mark @64,-0.86 dot size=8 tone=blue
+mark @65,-1.57 dot size=8 tone=blue
+mark @66,-3.87 dot size=8 tone=blue
+mark @67,-3.86 dot size=8 tone=blue
+mark @68,-0.79 dot size=8 tone=blue
+mark @69,-2.11 dot size=8 tone=blue
+mark @70,-1.77 dot size=8 tone=blue
+mark @71,-1.08 dot size=8 tone=blue
+mark @72,-1.65 dot size=8 tone=blue
+mark @73,-1.74 dot size=8 tone=blue
+mark @74,-0.61 dot size=8 tone=blue
+mark @75,1.3 dot size=8 tone=blue
+mark @76,-1.94 dot size=8 tone=blue
+mark @77,-2.41 dot size=8 tone=blue
+mark @78,-1.15 dot size=8 tone=blue
+mark @79,-1.62 dot size=8 tone=blue
+mark @80,-2.93 dot size=8 tone=blue
+zone days-1 @5,-5 @13,4
+text @9,3.35 "1" anchor=middle size=14
+line @5,2.75 @13,2.75 weight=3 tone=gray
+zone days-2 @19,-5 @27,4
+text @23,3.35 "2" anchor=middle size=14
+line @19,2.75 @27,2.75 weight=3 tone=gray
+zone days-3 @34,-5 @42,4
+text @38,3.35 "3" anchor=middle size=14
+line @34,2.75 @42,2.75 weight=3 tone=gray
+zone days-4 @48,-5 @56,4
+text @52,3.35 "4" anchor=middle size=14
+line @48,2.75 @56,2.75 weight=3 tone=gray
+zone days-5 @70,-5 @78,4
+text @74,3.35 "5" anchor=middle size=14
+line @70,2.75 @78,2.75 weight=3 tone=gray
+```
+answer: days-4
+hint: A lasting change of the aquifer leaves a lasting mark. A faulty reading does not.
+hint: From which day on do the points no longer scatter evenly around zero?
+solution: Up to about day 51 the innovations scatter around zero, as they should. From then on nearly all of them are negative: every day the water stands lower than the model expects. A lasting shift of one sign means that something in the world has changed that is not in the model, and it began in span 4. The single point on day 23 is much farther from zero, but the next days are normal again, which is the mark of one bad reading. Span 5 shows the same shift as span 4, but there it has long been going on. The filter corrects itself a little each day, and each day the pump pulls the water down again. The cure is a new unknown in the state, the pumping rate.
+
+@practice code
+prompt: For a study of the past, later measurements count too. The **Rauch–Tung–Striebel smoother** runs backward through the results of a filter for one variable with $x_{k+1} = M x_k + \ldots$. Write `smooth(M, forecasts, analyses)`. Both lists hold a tuple `(mean, variance)` for each time: `forecasts[k]` before the measurement at time $k$, `analyses[k]` after it. The last smoothed value is the last analysis. For the earlier ones, with $C = P^a_k M/P^f_{k+1}$, the smoothed mean is $x^a_k + C\,(x^s_{k+1} - x^f_{k+1})$ and the smoothed variance $P^a_k + C^2\,(P^s_{k+1} - P^f_{k+1})$. Return the list of smoothed tuples in the order of time.
+starter:
+```python
+def smooth(M, forecasts, analyses):
+    pass
+```
+tests:
+```python
+def run(ys, M, Q, R, x, P):
+    before, after = [], []
+    for y in ys:
+        x, P = M * x, M * M * P + Q
+        before.append((x, P))
+        if y is not None:
+            x, P = x + P / (P + R) * (y - x), P * R / (P + R)
+        after.append((x, P))
+    return before, after
+def near(pairs, wanted):
+    return len(pairs) == len(wanted) and all(
+        abs(a - c) < 1e-6 and abs(b - d) < 1e-6 for (a, b), (c, d) in zip(pairs, wanted))
+before, after = run([4.0, None, None, 10.0], 1.0, 1.0, 1.0, 0.0, 100.0)
+assert near(smooth(1.0, before, after), [(5.1591356, 0.7937132), (6.3693517, 1.1964637),
+                                         (7.5795678, 1.1984283), (8.7897839, 0.7996071)])
+before, after = run([4.0, 2.0, None], 0.5, 2.0, 1.0, 0.0, 8.0)
+assert near(smooth(0.5, before, after), [(3.25, 0.75), (1.875, 0.6875), (0.9375, 2.171875)])
+assert smooth(1.0, [(1.0, 5.0)], [(2.0, 3.0)]) == [(2.0, 3.0)]
+```
+model:
+```python
+def smooth(M, forecasts, analyses):
+    """Backward pass of the Rauch-Tung-Striebel smoother for one variable."""
+    result = [analyses[-1]]
+    for (mean, variance), (ahead, spread) in zip(analyses[-2::-1], forecasts[:0:-1]):
+        C = variance * M / spread
+        later_mean, later_variance = result[-1]
+        result.append((mean + C * (later_mean - ahead),
+                       variance + C ** 2 * (later_variance - spread)))
+    return result[::-1]
+```
+hint: Go through the times from the last but one down to the first. For time $k$ you need `analyses[k]`, `forecasts[k + 1]` and the smoothed pair of time $k + 1$.
+hint: Collect the results in a list from the last to the first, and reverse it at the end.
+solution: The difference between the smoothed value of tomorrow and yesterday's forecast of it is news that the filter did not have, and the factor $C$ says how much of it concerns today. In the first test the two days without measurements lie between 4 and 10. The filter kept them at 3.96 and jumped at the end. The smoother draws a nearly straight line through the gap, with errors that are largest in its middle. All smoothed variances are at most as large as those of the filter. A forecast cannot use a smoother, since the later data do not exist yet. A reanalysis of past weather can.
+
+@practice self
+prompt: A quarry keeps a filter for the water table, started seven years ago with daily readings. Its engineer set $Q = 0$, "because the model is calibrated", and $R = 25$ cm². After 2,555 readings the filter reports a level of $412.4 \pm 0.1$ cm. The readings of the last 60 days all lie between 30 and 40 cm lower. The engineer writes: "The filter is accurate to a millimeter, so the sensor must have failed." In about eight sentences explain what has happened to the filter, what the ±0.1 cm means, why it does not follow the readings, and what the engineer should check and change.
+hint: With $Q = 0$ and equal readings $P^a = R/n$. What is the gain after 2,555 readings?
+hint: How far do 60 innovations of −35 cm move the estimate with that gain?
+solution: With $Q = 0$ the filter believes that the level follows the model exactly, so every reading only sharpens the same number. Its variance is $25/2555 = 0.01$ cm², which is the ±0.1 cm. This is not an accuracy that somebody has checked. It is a consequence of the assumption that the model makes no errors. The gain has fallen to about 1/2,555, so 60 readings that are 35 cm too low have moved the estimate by less than 1 cm. The filter has diverged: it no longer listens. The innovations say so clearly. They should be about ±5 cm and scatter around zero, and they are −35 cm for 60 days in a row, which chance does not do. A failed sensor is possible, and a single measurement by hand in the well would settle it within the hour. If the well really is lower, something has changed that the model lacks, such as a new pump or a deeper pit. In either case $Q$ must be given an honest value, for example from how fast the level has drifted from the model in the past, and the filter has to be restarted with it and watched by its innovations.
+rubric: Recognizes filter divergence and traces it to $Q = 0$.
+rubric: Explains that ±0.1 cm follows from the assumptions and not from a comparison with reality.
+rubric: Uses the gain or the innovations quantitatively, for example 1/2,555 or −35 against ±5 cm.
+rubric: Suggests an independent check of the sensor and an honest $Q$, without deciding in advance who is right.
+
+@quiz code
+prompt: How large is $Q$? The innovations can tell. A level wanders at random, $x_k = x_{k-1} + \eta_k$ with the variance $Q$, and is measured with the error variance $R$. Write `log_likelihood(ys, R, Q)`. Start with the first value as estimate and $P = R$. For every later value make the forecast ($P$ grows by $Q$), form the innovation $\nu$ and $S = P + R$, add $-\tfrac12(\nu^2/S + \ln S)$ to a sum, and make the analysis. Return the sum. The tests use it to choose among several values of $Q$.
+starter:
+```python
+import math
+
+
+def log_likelihood(ys, R, Q):
+    pass
+```
+tests:
+```python
+import math
+import random
+assert abs(log_likelihood([0.0, 3.0], 1.0, 2.0) + 0.5 * (9 / 4 + math.log(4))) < 1e-9
+three = log_likelihood([0.0, 3.0, 1.0], 1.0, 2.0)                   # K = 0.75, then S = 3.75
+assert abs(three + 0.5 * (9 / 4 + math.log(4) + 1.25 ** 2 / 3.75 + math.log(3.75))) < 1e-9
+other = log_likelihood([0.0, 3.0, 1.0], 2.0, 2.0)                   # S = 6, then S = 16/3
+assert abs(other + 0.5 * (9 / 6 + math.log(6) + 3 / 16 + math.log(16 / 3))) < 1e-9
+rng, x, ys = random.Random(8), 0.0, []
+for _ in range(300):
+    x += rng.gauss(0, 2)
+    ys.append(x + rng.gauss(0, 4))
+scores = {Q: log_likelihood(ys, 16.0, Q) for Q in (0.0, 0.2, 4.0, 60.0, 1000.0)}
+assert max(scores, key=scores.get) == 4.0
+assert scores[0.0] < scores[0.2] and scores[1000.0] < scores[60.0]
+```
+model:
+```python
+import math
+
+
+def log_likelihood(ys, R, Q):
+    """Log-likelihood of a random-walk level, from the innovations of its Kalman filter."""
+    x, P, total = ys[0], R, 0.0
+    for y in ys[1:]:
+        P += Q
+        S, surprise = P + R, y - x
+        total -= (surprise ** 2 / S + math.log(S)) / 2
+        x, P = x + P / S * surprise, P * R / S
+    return total
+```
+hint: The innovation and $S$ belong to the forecast. Add them to the sum before you make the analysis.
+hint: In the second test: after the first innovation $P = 3 \times 1/4 = 0.75$ and the estimate is 2.25.
+solution: Each innovation is compared with what the filter expected of it. If $Q$ is too small, $S$ is too small and $\nu^2/S$ explodes. If $Q$ is too large, $\nu^2/S$ is tiny, but every measurement pays $\ln S$ for the vague forecast. The maximum lies between them, near the value that made the data. Without the logarithm the largest $Q$ would always win. This is the evidence of week 4 in another dress, split into one factor for each measurement. $R$ can be found in the same way, if the record is long enough to tell the two apart.
+
+@quiz num
+prompt: A gravimeter on an invented hill feels the groundwater below it: 0.42 µGal for each cm of rise. The forecast of the water level has the variance $P^f = 25$ cm², and the gravimeter the error variance $R = 4.0$ µGal². It reads 6.0 µGal more than the forecast predicts. By how much does the analysis raise the water level, in cm? Use $K = P^fH/(H^2P^f + R)$ and answer to one decimal place.
+answer: 7.491
+check: 25 * 0.42 / (0.42 ** 2 * 25 + 4.0) * 6.0
+tol: 0.1
+unit: cm
+hint: $H = 0.42$ µGal per cm. The gain turns µGal into cm.
+solution: $H^2P^f = 0.1764 \times 25 = 4.41$ µGal², so $K = 10.5/8.41 = 1.25$ cm per µGal, and the level rises by $1.25 \times 6.0 = 7.5$ cm. The reading alone would mean $6.0/0.42 = 14.3$ cm. The filter goes about half the way, because the forecast expected errors of 2.1 µGal of its own and the instrument has 2.0. A gain larger than 1 is no mistake here: it carries units.
+
+@quiz mc
+prompt: A filter for an invented glacier lake keeps two variables, the level of the lake and the inflow of meltwater. A staff measures only the level. A day without a measurement has passed, and the model has made the covariance of the two forecast errors positive. Now the level is found lower than forecast. What does the analysis do to the inflow?
+choice*: It lowers the inflow, by the covariance over $S$ times the innovation
+choice: It leaves the inflow alone, because no instrument has measured the inflow
+choice: It raises the inflow, so that the lake can reach the level that was forecast
+choice: It lowers the inflow only if the error of the inflow is larger than that of the level
+hint: If the inflow had been smaller than assumed all along, how would today's forecast of the level have turned out?
+solution: A positive covariance says that when the forecast of the level is too high, the assumed inflow was probably too high as well. The innovation is negative, and the gain for the inflow, $P^f_{12}/S$, is positive, so the inflow goes down. The staff has said nothing about the inflow directly. The model connects the two, and through it one instrument serves both variables. The size of the errors sets how large the change is and not whether it happens. To raise the inflow would make the next forecast miss by more.

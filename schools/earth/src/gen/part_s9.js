@@ -215,7 +215,7 @@
       const k = r.pick([2, 3, 4, 5, 1.5, 2.5]), r0 = r.pick([10, 12, 16, 20, 24, 30, 40]), t0 = r.pick([8, 10, 12, 15, 20, 25, 30, 40]), out = r.int(0, 3) > 0, d1 = out ? r0 : r0 * k, d2 = out ? r0 * k : r0, f = d2 / d1, s = r.step(0.2, 0.9, 0.05);
       const t1 = out ? t0 : t0 * k * k, vals = [f * f, f, 1 / (f * f), Math.sqrt(f)].map(function (x) { return Number((x * t1).toPrecision(3)); });
       if (t1 % 1 || t1 > 600 || !spread(vals, 0.1) || Math.min.apply(null, vals) < 1) again();
-      const say = function (x) { return 'After about ' + s9N(x, x < 10 && x % 1 ? 1 : 0) + ' minutes'; };
+      const say = function (x) { return 'After about ' + s9N(x, x < 10 && x % 1 ? 1 : 0) + (x === 1 ? ' minute' : ' minutes'); };
       return mc(r, { prompt: 'A well in a wide, uniform, confined aquifer has just started to pump at a steady rate. An observation well ' + d1 + ' m away shows a drawdown of ' + fx(s, 2) + ' m after ' + t1 + ' minutes. When will an observation well ' + d2 + ' m away show the same drawdown?',
         right: say(vals[0]), wrong: vals.slice(1).map(say),
         hints: ['By the Theis equation the drawdown depends on distance and time only through ' + tex('u') + '. When is ' + tex('u') + ' the same at both wells?', tex('u = \\dfrac{r^2S}{4Tt}') + ', so ' + tex('r^2/t') + ' must be the same.'],

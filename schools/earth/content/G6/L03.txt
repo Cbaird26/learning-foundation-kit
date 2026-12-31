@@ -1,0 +1,371 @@
+@lesson
+title: Regularization and the trade-off curve
+summary: Tame an ill-posed problem by asking for a small or a smooth answer as well as a good fit, choose the strength of that demand openly, and say what it did to the result.
+objective: Explain with singular values why an exact fit of noisy data can be absurd, and how damping mutes the faint patterns.
+objective: Set up damped and smoothed least squares, and choose the penalty by what is known about the thing sought.
+objective: Choose the strength of the penalty with a trade-off curve, the discrepancy principle or cross-validation.
+objective: Separate the error that the noise causes from the bias that the penalty causes, and say which of them an error bar shows.
+reading: MIT OpenCourseWare 12.864, Inference from Data and Models: the lecture notes on weighted and tapered least squares. Then An Introduction to Statistical Learning (Python edition, free online), by James, Witten, Hastie, Tibshirani and Taylor: the part on ridge regression and on choosing its tuning parameter.
+
+@article
+Heat creeps through rock so slowly that the ground still remembers the weather of past centuries. In an invented northern plain a thermometer was lowered into a hole 320 m deep. The steady rise of temperature with depth was taken out. What remains, at 16 depths and with an error of 0.03 °C, is the trace of the surface temperature of the last 300 years. How warm was each half-century, compared with the time before?
+
+The forward model is conduction, and it is linear. If the surface was warmer by $m_j$ from $t_j$ to $t_{j-1}$ years ago, then at the depth $z$ there remains today $G(z)\,m_j$ with
+
+$$G(z) = \operatorname{erfc}\frac{z}{\sqrt{4\kappa t_j}} - \operatorname{erfc}\frac{z}{\sqrt{4\kappa t_{j-1}}}, \qquad \kappa = 31.6\ \mathrm{m^2/yr}.$$
+
+Six unknowns, 16 data, no null space. Least squares answers, from the latest half-century backward: +1.0, +2.8, −18.7, +54.1, −69.3 and +31.0 °C. It fits every reading, and it is absurd.
+
+The singular values show why: 0.97, 0.36, 0.10, 0.021, 0.0026 and 0.00015. Heat flow smears out the past, and the condition number is 6,400. The amount of the last pattern has an error of $0.03/0.00015 = 200$ °C. Nothing is wrong with the arithmetic. It answers a question that these data cannot answer.
+
+### Ask for less
+
+Add to the misfit a price for large answers:
+
+$$\Phi_\alpha(\mathbf{m}) = |\mathbf{d} - \mathbf{G}\mathbf{m}|^2 + \alpha^2\,|\mathbf{m}|^2 .$$
+
+Setting the derivative to zero gives $(\mathbf{G}^\mathsf{T}\mathbf{G} + \alpha^2\mathbf{I})\,\mathbf{m} = \mathbf{G}^\mathsf{T}\mathbf{d}$. This is **regularization** in its simplest form. David Phillips (1962) and Andrey Tikhonov (1963) introduced it. It is known as **Tikhonov regularization**, **damping** or damped least squares, and in statistics as ridge regression. In the patterns of week 2 it reads
+
+$$\mathbf{m}_\alpha = \sum_i f_i\,\frac{\mathbf{u}_i^\mathsf{T}\mathbf{d}}{s_i}\,\mathbf{v}_i, \qquad f_i = \frac{s_i^2}{s_i^2 + \alpha^2}.$$
+
+The **filter factor** $f_i$ is near 1 for patterns that the data hear well ($s_i \gg \alpha$) and near 0 for the faint ones. Damping is a soft way to truncate.
+
+### Small, or smooth?
+
+Damping pulls every unknown toward zero, and "no change" may be a poor guess for a climate. If neighbors should be alike, put the price on their differences: $\alpha^2|\mathbf{L}\mathbf{m}|^2$, where each row of $\mathbf{L}$ holds a −1 and a +1. Second differences ask for a curve without sharp bends. This is **smoothing**. In practice you append the rows of $\alpha\mathbf{L}$ to $\mathbf{G}$ and as many zeros to $\mathbf{d}$, and use ordinary least squares. If you expect a few sharp boundaries, charge the absolute values of the differences instead (**total variation**), which allows a few big jumps. The penalty states what you know about the Earth. The picture that you would like to see is no reason to choose it.
+
+```python
+import math
+import earth
+
+KAPPA = 31.6                                    # thermal diffusivity of rock, m2 per year
+edges = [0, 50, 100, 150, 200, 250, 300]        # years before the measurement
+depths = range(20, 321, 20)
+d = [0.73, 0.52, 0.32, 0.13, 0.04, -0.02, -0.01, -0.04,
+     -0.01, -0.09, 0.02, -0.02, 0.01, -0.01, -0.02, 0.01]
+
+def trace(z, years):
+    """Share of a step at the surface so many years ago that is felt at depth z today."""
+    return math.erfc(z / math.sqrt(4 * KAPPA * years)) if years else 0.0
+
+G = [[trace(z, old) - trace(z, young) for young, old in zip(edges, edges[1:])] for z in depths]
+
+for alpha in (0.0, 0.001, 0.01, 0.1, 0.3, 1.0):
+    m = earth.least_squares(G, d, damping=alpha)
+    misfit = sum((v - sum(g * p for g, p in zip(row, m))) ** 2 for v, row in zip(d, G))
+    size = math.sqrt(sum(p * p for p in m))
+    print(alpha, [round(p, 1) for p in m], f'{misfit / 0.03 ** 2:.1f} {size:.2f}')
+```
+
+### How strong?
+
+The last two columns that the program prints are $\chi^2$ and the size of the answer, $|\mathbf{m}|$. Plotted against each other on logarithmic scales they draw a **trade-off curve**, called the **L-curve** for its shape.
+
+```drawing
+size 400 262
+title Trade-off curve of the borehole problem. The numbers are values of α.
+axes 62 12 318 196 5 1000 0.1 100 logx logy xlabel="Misfit, chi-square" ylabel="Size of the answer (°C)"
+curve @9.7,93.54 @9.7,91.966 @9.7,88.938 @9.7,83.386 @9.71,74.046 @9.73,60.399 @9.77,44.086 @9.81,28.723 @9.86,17.3 @9.89,10.429 @9.91,7.044 @9.92,5.568 @9.94,4.739 @9.96,3.969 @9.99,3.176 @10.04,2.516 @10.08,2.105 @10.13,1.879 @10.19,1.713 @10.3,1.544 @10.5,1.382 @10.75,1.263 @11.04,1.193 @11.39,1.149 @11.99,1.111 @13.22,1.071 @16.08,1.024 @23.51,0.961 @42.79,0.873 @89.79,0.753 @190.52,0.598 @359.72,0.425 @565.74,0.269 @749.23,0.154 weight=3 tone=blue
+mark @9.72,66.692 dot size=9
+text 110.9 23.5 "0.0001" anchor=start size=12
+mark @9.93,5.463 dot size=9
+text 112.2 94.5 "0.001" anchor=start size=12
+mark @10.16,1.771 dot size=9
+text 96.6 126.4 "0.01" anchor=end size=12
+mark @12.15,1.104 dot size=9
+text 120.3 128.9 "0.1" anchor=start size=12
+mark @27.48,0.938 dot size=9
+text 164.3 131.5 "0.3" anchor=middle size=12
+mark @304.98,0.475 dot size=9
+text 317.7 157.8 "1" anchor=start size=12
+```
+
+On the steep arm, at the left, a weaker penalty makes the answer much larger and the fit hardly better: this is where noise is being fitted. On the flat arm a stronger penalty spoils the fit and gains little. The corner, between 0.01 and 0.1 here, is a good compromise.
+
+If the errors are known, there is a second rule. The truth itself would leave $\chi^2 \approx N$, so do not ask for a better fit than that. Vladimir Morozov's **discrepancy principle** (1966) takes the $\alpha$ with $\chi^2 = N$. With $N = 16$ it is 0.19. This errs on the smooth side, because a fitted model should do a little better than the truth. If the errors are not known, **cross-validation** helps: leave out each datum in turn, predict it from the others, and take the $\alpha$ that predicts best. When the rules disagree, show the range.
+
+These data are synthetic. The truth was +1.0, +0.4, −0.3, −0.5, −0.3 and 0.0 °C.
+
+```drawing
+size 400 262
+title Surface temperature: the truth (dashed), smoothed with α = 0.03 (blue), damped too much with α = 1 (thin red)
+axes 56 12 326 196 300 0 -1 1.5 xlabel="Years before the measurement" ylabel="Change (°C)"
+pline @0,1 @50,1 @50,0.4 @100,0.4 @100,-0.3 @150,-0.3 @150,-0.5 @200,-0.5 @200,-0.3 @250,-0.3 @250,0 @300,0 dash weight=3
+pline @0,1.03 @50,1.03 @50,0.4 @100,0.4 @100,-0.31 @150,-0.31 @150,-0.43 @200,-0.43 @200,-0.26 @250,-0.26 @250,-0.08 @300,-0.08 weight=3 tone=blue
+pline @0,0.46 @50,0.46 @50,0.09 @100,0.09 @100,0.04 @150,0.04 @150,0.02 @200,0.02 @200,0.01 @250,0.01 @250,0.01 @300,0.01 weight=2 tone=red
+```
+
+Smoothing with $\alpha = 0.03$ comes within 0.1 °C of it. Damping with $\alpha = 1$ halves the recent warming and wipes out the cold centuries.
+
+### What the error bar leaves out
+
+The noise that gets through has the covariance $\sigma^2\mathbf{H}\mathbf{G}^\mathsf{T}\mathbf{G}\mathbf{H}$ with $\mathbf{H} = (\mathbf{G}^\mathsf{T}\mathbf{G} + \alpha^2\mathbf{I})^{-1}$. It shrinks as $\alpha$ grows. With $\alpha = 1$ all standard errors are below 0.02 °C, on an answer that is wrong by half a degree. What grows is the **bias**, $(\mathbf{R} - \mathbf{I})\,\mathbf{m}$ with $\mathbf{R} = \mathbf{H}\mathbf{G}^\mathsf{T}\mathbf{G}$, and it depends on the unknown truth. So an error bar from the noise alone is no measure of what we do not know. Next week the penalty is given a meaning, and the error bars become honest under it.
+
+### Limits
+
+Where the data are blind the answer shows the penalty: zero, or a straight continuation. That the earliest half-century comes out near zero is not evidence that nothing happened then.
+
+@example
+title: A faint signal, damped
+problem: One unknown $m$ is seen through a weak instrument: $d = 0.10\,m$, with a standard error of 0.05. The reading is 0.30. Compare plain least squares with damping at $\alpha = 0.10$. What happens if the truth is 3?
+step: Least squares gives $m = 0.30/0.10 = 3.0$ with the error $0.05/0.10 = 0.5$.
+step: The damped estimate is $\dfrac{0.10 \times 0.30}{0.10^2 + 0.10^2} = 1.5$. The filter factor is $\tfrac12$.
+step: Its noise error is also halved, to 0.25. The estimate looks twice as precise as before.
+step: If the truth is 3, the bias is −1.5, six of these error bars. The damped answer is off by far more than it admits. If the truth is 0.5, the damped answer is on average 0.25, and its total error of $\sqrt{0.25^2 + 0.25^2} = 0.35$ beats the 0.5 of least squares.
+answer: 3.0 ± 0.5 without damping, 1.5 ± 0.25 with it. Damping helps when the truth is small and harms when it is large, and the error bar does not tell the two cases apart.
+
+@example
+title: Three ways to choose
+problem: Read the borehole curve. Which $\alpha$ do the three rules suggest, and how different are the answers?
+step: The corner lies near $\alpha = 0.03$. There the damped answer is +1.0, +0.4, −0.5, −0.4, −0.2 and 0.0 °C with $\chi^2 = 10.7$.
+step: The discrepancy principle gives $\alpha = 0.19$. The answer is +1.0, +0.1, −0.1, −0.1, −0.1 and −0.1 °C with $\chi^2 = 16$.
+step: Both agree on the latest half-century, +1.0 °C, because its pattern has large singular values. They differ about the cold spell before it, by a factor of four.
+step: So the warming of the last 50 years is a finding of the data. That an earlier time was colder is a finding too, but how cold it was depends on the penalty and has to be reported with it.
+answer: From 0.03 to 0.19. Report the first value without reservation and the others as a range.
+
+@mistakes
+- Choosing the strength of the penalty until the picture looks right, and not saying so.
+- Taking the smallest chi-square for the best answer. With enough freedom the noise is fitted as well.
+- Quoting the noise error of a damped solution as its uncertainty. It gets smaller the more you assume.
+- Reading the reference value of the penalty as a result in places where the data see nothing.
+
+@practice num
+prompt: The gravity field over an invented basin is continued downward to a depth of 2 km. One pattern of the masses there has the singular value 0.15, and the damping is $\alpha = 0.10$ in the same units. What percentage of the true amount of this pattern does the damped solution return on average, $100\,s^2/(s^2 + \alpha^2)$? Answer to one decimal place.
+answer: 69.23
+check: 100 * 0.15 ** 2 / (0.15 ** 2 + 0.10 ** 2)
+tol: 0.05
+unit: %
+hint: Square both numbers before you add them.
+solution: $0.0225/(0.0225 + 0.0100) = 69.2\%$. A pattern whose singular value is 1.5 times $\alpha$ loses almost a third of its amount. One with $s = 0.03$ would keep 8%, and one with $s = 0.5$ would keep 96%. Between "passed" and "muted" there is a wide band in which the damped picture shows the right shape with too small an amplitude, which is easily mistaken for a weak body.
+
+@practice table
+prompt: The true amount of each of three patterns is 3.0. The data have errors of $\sigma = 0.10$, and the damping is $\alpha = 0.20$. For each pattern work out the filter factor $f = s^2/(s^2 + \alpha^2)$, the amount that comes back on average, $3.0f$, and the standard error from the noise, $f\sigma/s$. Use unrounded values and give each to three decimal places.
+header: $s$ | Filter factor | Average amount | Noise error
+cells: 1.00 | {{0.962}} | {{2.885}} | {{0.096}}
+cells: 0.20 | {{0.500}} | {{1.500}} | {{0.250}}
+cells: 0.05 | {{0.059}} | {{0.176}} | {{0.118}}
+check: [v for s in (1.00, 0.20, 0.05) for v in (s * s / (s * s + 0.04), 3.0 * s * s / (s * s + 0.04), 0.10 * s / (s * s + 0.04))]
+hint: For $s = 0.05$ the squares are 0.0025 and 0.0400.
+hint: The last column is $f$ times $\sigma/s$, the noise error without damping times the filter factor.
+solution: The strong pattern comes back almost whole. The middle one is halved, and so is its noise error, which would be 0.50 without damping. The faint one is almost gone: 0.18 of 3.0 returns, with a noise error of 0.12 where plain least squares would have had 2.0. Look at the last row again. An analyst who reports $0.18 \pm 0.12$ says that the pattern is weak. In truth it is as strong as the other two, and the bias of −2.8 appears nowhere in the report.
+
+@practice hotspot
+prompt: The depth to bedrock under an invented valley was found from 40 gravity readings, six times with penalties of different strength. The graph shows for each inversion the chi-square of the fit and the roughness of the bedrock surface, both on logarithmic scales. The errors of the readings are well known from repeated measurements. The dashed line stands at $\chi^2 = 40$. From the upper left to the lower right the points are numbered 1 to 6: 1 and 2 stand high at $\chi^2$ just above 30, 3 stands beside the dashed line, and 4 to 6 lie lower and farther and farther right. Click the inversion that you would publish.
+drawing:
+```drawing
+size 400 262
+title Six inversions of the same 40 gravity readings (invented)
+axes 62 12 318 196 20 2000 5 2000 logx logy xlabel="Misfit, chi-square" ylabel="Roughness of the bedrock (m)"
+line @40,5 @40,2000 dash weight=2 tone=gray
+curve @31,900 @33,260 @40.5,62 @78,31 @240,17 @900,8 weight=2 tone=gray
+zone model-1 79.3 25.1 26 26
+zone model-2 83.6 65.7 26 26
+zone model-3 97.7 112.6 26 26
+zone model-4 143 135.3 26 26
+zone model-5 220.6 155 26 26
+zone model-6 311.9 179.6 26 26
+mark 92.3 38.1 dot size=11
+text 82.3 40.1 "1" size=14 anchor=end
+mark 96.6 78.7 dot size=11
+text 86.6 80.7 "2" size=14 anchor=end
+mark 110.7 125.6 dot size=11
+text 122.7 116.6 "3" size=14 anchor=start
+mark 156 148.3 dot size=11
+text 160 135.3 "4" size=14 anchor=start
+mark 233.6 168 dot size=11
+text 237.6 155 "5" size=14 anchor=start
+mark 324.9 192.6 dot size=11
+text 328.9 179.6 "6" size=14 anchor=start
+```
+answer: model-3
+hint: How large would chi-square be if you knew the true bedrock and compared its gravity with the 40 readings?
+hint: What do points 1 and 2 gain by their roughness?
+solution: The truth itself would leave a chi-square of about 40, give or take 9. Point 3 fits that well with the smoothest surface that can do so, and it stands at the corner of the curve. Points 1 and 2 fit a little better, and pay for it with a bedrock surface four to fifteen times as rough: they follow the noise. Points 4 to 6 are smoother, but they miss the readings by more than their errors allow. At $\chi^2 = 78$ the readings contradict the model, so something in them is not being told. If the errors were not well known, the corner would still speak for point 3, and the dashed line would mean little.
+
+@practice code
+prompt: Write `smoothed(G, d, alpha)` for unknowns that stand in a row, such as layers or years. Minimize $|\mathbf{d} - \mathbf{G}\mathbf{m}|^2 + \alpha^2\sum_j (m_{j+1} - m_j)^2$. Return a tuple `(m, misfit, roughness)`: the answer, $|\mathbf{d} - \mathbf{G}\mathbf{m}|$, and the square root of $\sum_j (m_{j+1} - m_j)^2$. Append one row for each difference to `G`, and zeros to `d`, and call `earth.least_squares(A, b)`.
+starter:
+```python
+import math
+import earth
+
+
+def smoothed(G, d, alpha):
+    pass
+```
+tests:
+```python
+def near(p, q, tol=1e-6):
+    return len(p) == len(q) and all(abs(a - b) < tol for a, b in zip(p, q))
+unit, data = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [0.0, 3.0, 9.0]
+m, misfit, roughness = smoothed(unit, data, 2.0)
+assert near(m, [3.1384615, 3.9230769, 4.9384615])
+assert abs(misfit - 5.2151804) < 1e-6 and abs(roughness - 1.2832097) < 1e-6
+assert near(smoothed(unit, data, 0.0)[0], data) and data == [0.0, 3.0, 9.0] and len(unit) == 3
+flat, misfit, roughness = smoothed(unit, data, 1e4)
+assert near(flat, [4.0, 4.0, 4.0], 1e-3) and abs(misfit - 42 ** 0.5) < 1e-3 and roughness < 1e-3
+gap = smoothed([[1, 0, 0, 0], [0, 0, 0, 1]], [2.0, 8.0], 0.01)[0]     # two unknowns without data
+assert near(gap, [2.0, 4.0, 6.0, 8.0], 1e-3)
+mixed = smoothed([[1, 1, 0], [0, 1, 2]], [4.0, 7.0], 0.5)
+assert near(mixed[0], [1.9203540, 2.1327434, 2.4159292]) and abs(mixed[1] - 0.0638151) < 1e-6
+```
+model:
+```python
+import math
+import earth
+
+
+def smoothed(G, d, alpha):
+    """Least squares with a penalty on first differences: answer, misfit and roughness."""
+    n = len(G[0])
+    rows, data = [list(row) for row in G], list(d)
+    for j in range(n - 1):
+        rows.append([alpha * ((k == j + 1) - (k == j)) for k in range(n)])
+        data.append(0.0)
+    m = earth.least_squares(rows, data)
+    left = [v - sum(g * p for g, p in zip(row, m)) for v, row in zip(d, G)]
+    steps = [b - a for a, b in zip(m, m[1:])]
+    return m, math.sqrt(sum(r * r for r in left)), math.sqrt(sum(s * s for s in steps))
+```
+hint: The row for the difference $m_{j+1} - m_j$ holds $-\alpha$ in place $j$, $+\alpha$ in place $j+1$ and zeros elsewhere. There are $n - 1$ such rows.
+hint: The misfit belongs to the real data only. Do not count the appended rows in it.
+solution: The appended rows are imaginary data. Each says that two neighbors do not differ, with an error of $1/\alpha$ in units of the errors of the real data. With $\alpha = 0$ the data are fitted alone, and with a huge $\alpha$ all unknowns become equal and take the mean. The fourth test has data at the two ends only. Smoothing draws a straight line between them, where damping would have put zeros. Which of the two is the better guess depends on what the unknowns are. It is a guess in both cases, and the misfit says nothing about it.
+
+@practice code
+prompt: Choose the damping by the discrepancy principle. Write `discrepancy(G, d, sigma)`, where all $N$ data have the standard error `sigma`. Find the $\alpha$ for which the damped answer, `earth.least_squares(G, d, damping=alpha)`, has $\chi^2 = N$, and return the tuple `(alpha, m)`. Chi-square grows steadily with $\alpha$, and `earth.solve(f, lo, hi)` finds a zero of `f` between two values at which it has opposite signs. Two cases need no search. If plain least squares already has $\chi^2 > N$, raise `ValueError`. If $\mathbf{m} = 0$ has $\chi^2 \le N$, return `(math.inf, m)` with a list of zeros.
+starter:
+```python
+import math
+import earth
+
+
+def discrepancy(G, d, sigma):
+    pass
+```
+tests:
+```python
+import math
+alpha, m = discrepancy([[1.0], [1.0]], [3.0, 4.0], 1.0)
+assert abs(alpha - 0.8109135) < 1e-5 and abs(m[0] - 2.6339746) < 1e-5
+G = [[1.0, 0.9], [0.9, 0.8], [0.2, 0.3], [0.5, 0.4]]
+d = [5.2, 4.4, 1.5, 2.6]
+alpha, m = discrepancy(G, d, 0.3)
+left = [v - sum(g * p for g, p in zip(row, m)) for v, row in zip(d, G)]
+assert abs(alpha - 0.5307616) < 1e-5 and abs(sum(r * r for r in left) / 0.09 - 4) < 1e-5
+small = discrepancy([[0.001], [0.001]], [3.0, 4.0], 1.0)      # the first problem in other units
+assert abs(small[0] / 8.109135e-4 - 1) < 1e-4 and abs(small[1][0] - 2633.9746) < 0.1
+assert raises(ValueError, discrepancy, [[1.0], [1.0]], [3.0, 9.0], 1.0)
+assert 6.2 < discrepancy([[1.0], [1.0]], [1.0, 1.1], 1.0)[0] < 6.3          # just above the noise
+assert discrepancy([[1.0, 0.0], [1.0, 2.0]], [0.5, -0.8], 1.0) == (math.inf, [0.0, 0.0])
+```
+model:
+```python
+import math
+import earth
+
+
+def discrepancy(G, d, sigma):
+    """Damping, and damped answer, with a chi-square equal to the number of data."""
+    def excess(m):
+        fitted = [sum(g * p for g, p in zip(row, m)) for row in G]
+        return sum((v - f) ** 2 for v, f in zip(d, fitted)) / sigma ** 2 - len(d)
+
+    zeros = [0.0] * len(G[0])
+    if excess(zeros) <= 0:
+        return math.inf, zeros
+    if excess(earth.least_squares(G, d)) > 0:
+        raise ValueError('no damping can fit these data within their errors')
+    alpha = earth.solve(lambda a: excess(earth.least_squares(G, d, damping=a)), 0.0, 1e6)
+    return alpha, earth.least_squares(G, d, damping=alpha)
+```
+hint: Write a small function that returns $\chi^2 - N$ for a given answer. You need it three times.
+hint: At $\alpha = 0$ it is negative and at a huge $\alpha$ positive, once the two special cases are out of the way.
+solution: The search needs one evaluation of the damped answer in each step. The two special cases carry a message. If even the best fit leaves $\chi^2 > N$, no penalty can help, and either the forward model or the stated errors are wrong. If zero fits, the data contain nothing beyond their noise, and an honest inversion returns nothing. The third test repeats the first in other units: $\alpha$ changes with the units of $\mathbf{G}$, so a value taken from somebody else's paper means nothing for your problem.
+
+@practice mc
+prompt: The electrical resistivity below an invented plateau is found by a damped inversion whose penalty pulls every layer toward a reference of 100 Ω·m. The result has 8 Ω·m from 2 to 5 km, 300 Ω·m from 5 to 20 km, and 100 Ω·m in all layers below 40 km, where the diagonal of the resolution matrix is smaller than 0.01. What can be said about the rock below 40 km?
+choice*: Nothing: the data do not reach it, and what stands there is the reference
+choice: It has about 100 Ω·m, because damping removes the noise and leaves the mean
+choice: It is uniform, since uneven layers would have made the result rough there
+choice: It lies between 8 and 300 Ω·m, the range that was found in the layers above
+hint: What would the inversion give for these layers if the reference were 30 Ω·m?
+solution: A resolution of 0.01 means that 1% of a change in the true rock would appear in the picture. The other 99% of the value come from the penalty, and the penalty was told 100. With a reference of 30 the same data would give 30 below 40 km. That is the test to make: invert twice with different references, and trust only the parts that do not move. An honest figure leaves the blind part blank or fades it out. The upper layers are another matter. They depart from the reference by large factors, against the pull of the penalty, so the data must have demanded it.
+
+@practice self
+prompt: After an earthquake on an invented fault two teams invert the same 55 satellite measurements of ground motion for the slip. Team A uses weak smoothing and finds three separate patches with up to 6.1 m of slip and $\chi^2 = 44$. Team B uses stronger smoothing and finds one broad patch with at most 2.6 m and $\chi^2 = 57$. Both find the same moment magnitude, 7.1. A newspaper writes: "Scientists cannot agree what happened." In about eight sentences explain to the reporter what the teams agree on, where the difference comes from, which of their numbers can be trusted, and what could settle the rest.
+hint: Which chi-square would the true slip leave with 55 data?
+hint: Is the total slip, or the largest slip, a strong pattern of the data?
+solution: The two teams used the same measurements and agree on what these can show. A rupture of magnitude 7.1 took place, in the same part of the fault. The magnitude comes from the slip added up over the whole fault, and such a sum is heard well by instruments at the surface. How the slip is spread at depth is heard poorly, because rock blurs fine detail. With 55 measurements a perfect answer would leave a chi-square of about 55, give or take 10, so 44 and 57 are both acceptable, and the data do not choose between the pictures. Each team had to add an assumption: A lets the slip vary from place to place, B wants it to be smooth. The largest slip, 6.1 or 2.6 m, follows mostly from that choice, so it should be given as a range. The three patches of team A may be real, or they may be noise that the weak penalty let through. A test with invented slip would show which details these stations can recover, and instruments closer to the fault, or a record of the tsunami if it broke the sea floor, would add what is missing.
+rubric: Says that the magnitude, a sum over the fault, is shared by both and well determined.
+rubric: Compares both chi-square values with about 55 ± 10 and concludes that the data allow both pictures.
+rubric: Traces the difference in the largest slip to the smoothing and asks for a range, not for a winner.
+rubric: Names a test or a new kind of data that could decide, in words a reporter can use.
+
+@quiz code
+prompt: Choose the damping without knowing the errors. Write `loo_scores(G, d, alphas)` for **leave-one-out cross-validation**. For each $\alpha$ in the list leave out one datum at a time, find the damped answer from all the others with `earth.least_squares(rows, data, damping=alpha)`, predict the datum that was left out, and square the miss. Return the list of the mean squared misses, one number for each $\alpha$, in the order of `alphas`.
+starter:
+```python
+import earth
+
+
+def loo_scores(G, d, alphas):
+    pass
+```
+tests:
+```python
+import random
+def near(p, q, tol=1e-6):
+    return len(p) == len(q) and all(abs(a - b) < tol for a, b in zip(p, q))
+assert near(loo_scores([[1.0], [1.0], [2.0]], [1.0, 2.0, 3.0], [0.0, 1.0]), [0.24, 0.6018519])
+G = [[1.0, 0.9], [0.9, 0.8], [0.2, 0.3], [0.5, 0.4]]
+assert near(loo_scores(G, [5.2, 4.4, 1.5, 2.6], [0.1, 1.0, 0.0]), [0.0517266, 1.3134619, 0.1259097])
+rng = random.Random(3)
+rows = [[1.0, x / 5, (x / 5) ** 2, (x / 5) ** 3, (x / 5) ** 4] for x in range(-6, 7)]
+data = [row[0] + 0.5 * row[1] + rng.gauss(0, 0.4) for row in rows]
+weak, right, strong = loo_scores(rows, data, [0.001, 1.0, 100.0])
+assert right < weak and right < strong
+```
+model:
+```python
+import earth
+
+
+def loo_scores(G, d, alphas):
+    """Mean squared error of predicting each datum from all the others, for each damping."""
+    scores = []
+    for alpha in alphas:
+        total = 0.0
+        for i, (row, value) in enumerate(zip(G, d)):
+            m = earth.least_squares(G[:i] + G[i + 1:], d[:i] + d[i + 1:], damping=alpha)
+            total += (value - sum(g * p for g, p in zip(row, m))) ** 2
+        scores.append(total / len(d))
+    return scores
+```
+hint: `G[:i] + G[i + 1:]` is the list of rows without row $i$. Shorten `d` in the same way.
+hint: The answer $\mathbf{m}$ has to be found again for every datum that is left out, and for every $\alpha$.
+solution: A fit with too little damping follows the noise of the data it has seen, and that noise does not help it with the datum it has not seen. Too much damping misses the signal. The score has its minimum between the two. If the datum is not left out, the score falls all the way to the smallest $\alpha$, and the method chooses the noise. For a linear problem there is a shortcut that needs only one inversion for each $\alpha$, called generalized cross-validation. Data that are neighbors in space or time and share their errors deceive the method, which week 11 takes up.
+
+@quiz expr
+prompt: One pattern of a linear problem has the singular value $s$ and the true amount $a$. The noise in the data has the variance $\sigma^2$. The damped estimate is on average $f a$ with $f = s^2/(s^2 + \alpha^2)$, and its variance is $f^2\sigma^2/s^2$. Its mean squared error is therefore $(1-f)^2a^2 + f^2\sigma^2/s^2$. Which value of $\alpha^2$ makes this error smallest? Answer in terms of any of $\sigma$ (type sigma), $a$ and $s$.
+vars: sigma, a, s
+lead: $\alpha^2 =$
+answer: sigma^2/a^2
+check: lambda sigma, a, s: root(lambda x: nderiv(lambda q: (q / (s * s + q)) ** 2 * a * a + (s * sigma / (s * s + q)) ** 2, x), 0.02, 60)
+domain: sigma: 0.4..1.5; a: 0.6..2; s: 0.5..2
+hint: Write everything with $x = \alpha^2$: $1 - f = x/(s^2 + x)$ and $f\sigma/s = s\sigma/(s^2 + x)$.
+hint: The error is $(x^2a^2 + s^2\sigma^2)/(s^2 + x)^2$. Set its derivative to zero.
+solution: With $x = \alpha^2$ the error is $E = \dfrac{x^2a^2 + s^2\sigma^2}{(s^2 + x)^2}$. Its derivative vanishes when $x a^2(s^2 + x) = x^2a^2 + s^2\sigma^2$, which leaves $x a^2 = \sigma^2$, so $\alpha^2 = \sigma^2/a^2$. The singular value cancels: the best damping is the noise divided by the size of what you expect to find, for strong and for faint patterns alike. That size is not known before the inversion. Whoever chooses $\alpha$ makes a statement about it, whether they notice or not. Next week makes the statement in the open.
+
+@quiz matrix
+prompt: A penalty should say what is known about the unknowns before the data are looked at. Choose the penalty that fits each case best.
+column: Size of the values
+column: Differences between neighbors, squared
+column: Absolute differences between neighbors
+row: The temperature at 40 depths in soil, where heat spreads by conduction => Differences between neighbors, squared
+row: Corrections to 30 station clocks, most of which keep good time => Size of the values
+row: A few steel drums in otherwise uniform sand, on a grid of cells => Size of the values
+row: The speed of sound in flat beds of shale and limestone with sharp contacts => Absolute differences between neighbors
+row: The height of the water table along a valley of uniform gravel => Differences between neighbors, squared
+row: Density along a line across a fault between two uniform blocks => Absolute differences between neighbors
+hint: Does the thing change gradually, stay near a reference with single exceptions, or jump at a few places?
+solution: Conduction and flowing groundwater smooth out steps, so temperature in soil and the water table change little from one cell to the next, and squared differences are the natural price. Clocks have nothing to do with one another, and most cells of the sand hold no drum: neighbors are no guide there, but values near zero are likely, so the size is charged. Beds and fault blocks are uniform inside and jump at their contacts. Squared differences would turn each contact into a ramp, because one jump of 4 costs 16 and four steps of 1 cost only 4. With absolute values both cost 4, and the sharp contact may stay.

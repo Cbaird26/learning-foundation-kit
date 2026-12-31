@@ -46,6 +46,8 @@ function checkText(id, s, it, deep) {
   const xs = texts(it);
   const all = xs.join('\n');
   if (/undefined|NaN|Infinity|\[object|\+ -|- -|--|\+\+/.test(all)) fail(id, s, 'bad text', it);
+  const one = /(^|[^\d.,\/^{−-])1 (seconds|minutes|hours|days|weeks|months|years|meters|kilometers|millimeters|centimeters|grams|kilograms|tonnes|liters|layers|times|atoms|moles|degrees|miles|feet|inches|points|parts|counts|cells|steps|wells|grains|stations|samples|boxes|beds|holes|storms|lines|squares|fringes)\b/.exec(all);
+  if (one) fail(id, s, 'a one before a plural: "1 ' + one[2] + '"', it);
   if (/\\ce\{/.test(all)) fail(id, s, '\\ce is not available', null);
   for (const x of xs) {
     const plain = x.replace(/\\\$/g, '');

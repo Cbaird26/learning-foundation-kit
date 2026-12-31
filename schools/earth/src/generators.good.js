@@ -1787,7 +1787,7 @@
       right: all[n], wrong: all.filter(function (_, i) { return i !== n; }),
       hints: ['Air that touches a surface takes on its temperature. What matters is whether that air then has more vapor than the surface is in balance with.', 'Work out the saturation vapor pressure at the temperature of each surface and compare it with the vapor pressure of the air.'],
       why: 'Saturation is at ' + fx(es[0], 1) + ' hPa on ' + name[0] + ', ' + fx(es[1], 1) + ' hPa on ' + name[1] + ' and ' + fx(es[2], 1) + ' hPa on ' + name[2] + '. Water collects where the ' + fx(e, 1) + ' hPa in the air is more than that. ' +
-        (n === 0 ? 'Being colder than the air is not enough to make a surface wet.' : 'At its own temperature the air would need ' + fx(air, 1) + ' hPa to be saturated, but that does not keep the colder surfaces dry.'),
+        (n === 0 ? 'Being colder than the air is not enough to make a surface wet.' : 'At its own temperature the air would need ' + fx(air, 1) + ' hPa to be saturated, but that does not keep ' + ['', 'the coldest surface', 'the two coldest surfaces', 'these colder surfaces'][n] + ' dry.'),
       meta: { kind: kind } });
   };
 
@@ -2250,7 +2250,7 @@
   };
 
   // ---------------------------------------------------------------------------------------------------------------------
-  // A11, climate dynamics: equilibrium temperature under a grey layer, feedbacks and their gain, the two-layer model
+  // A11, climate dynamics: equilibrium temperature under a gray layer, feedbacks and their gain, the two-layer model
   // Convention everywhere: N = F - lambda T, with lambda positive when it holds the climate back
   // ---------------------------------------------------------------------------------------------------------------------
   const a11Sig = tex('\\sigma = 5.67\\times10^{-8}\\ \\mathrm{W\\,m^{-2}K^{-4}}'), a11Lam = tex('\\lambda'), a11Gam = tex('\\gamma');
@@ -5716,7 +5716,7 @@
     const big = r.pick([24000, 25000]), P = [[r.step(2.2, 3.4, 0.1), big, 10 * r.int(9, 14)], [r.step(2.6, 4.2, 0.1), 100000, 10 * r.int(20, 32)], [r.step(1, 1.8, 0.1), r.pick([50000, 62500]), 10 * r.int(6, 12)], [r.step(3.6, 5.4, 0.1), big, 10 * r.int(8, 15)]];
     const m = P.map(function (p) { return 100 * p[2] / ground(p[0], p[1]); }), say = function (p) { return 'It climbs ' + p[2] + ' m along ' + fx(p[0], 1) + ' cm of a map at 1:' + c6N(p[1]); };
     if (m[1] > 0.82 * m[0] || m[2] > 0.82 * m[0] || m[3] > 0.82 * m[0] || m[0] > 24) again();
-    return mc(r, { prompt: 'Four straight ' + r.pick(['trails', 'farm tracks', 'power lines']) + ' were measured on four invented maps, each with its own scale. Which one is the steepest?',
+    return mc(r, { prompt: 'Four straight ' + r.pick(['trails', 'farm tracks', 'power lines']) + ' were measured on four invented maps, not all of them at the same scale. Which one is the steepest?',
       right: say(P[0]), wrong: [say(P[1]), say(P[2]), say(P[3])],
       hints: ['A centimeter does not stand for the same distance on every map.', 'Turn each length into meters of ground, then divide the climb by it.'],
       why: 'The one that climbs ' + P[0][2] + ' m along ' + fx(P[0][0], 1) + ' cm covers ' + c6N(Math.round(ground(P[0][0], P[0][1]))) + ' m of ground: ' + tex('100 \\times ' + P[0][2] + '/' + c6M(Math.round(ground(P[0][0], P[0][1]))) + ' = ' + fx(m[0], 1)) + ' percent. The one with the greatest climb has ' + fx(m[1], 1) + ' percent, the one with the shortest line on paper ' + fx(m[2], 1) + ' percent, and the other one at 1:' + c6N(big) + ' has ' + fx(m[3], 1) + ' percent.',
@@ -8183,7 +8183,7 @@
       return mc(r, { prompt: 'Four samples come from one layer of ' + soil + ', so their grains have the same density. Each is listed with its unit weight as it came out of the ground and its water content. Which sample is packed most tightly, with the lowest void ratio?',
         right: say(four[0]), wrong: four.slice(1).map(say),
         hints: ['The weight as it came out of the ground includes water, and water does not pack the grains.', 'Compare the dry unit weights, ' + tex('\\gamma_d = \\gamma/(1 + w)') + '.'],
-        why: 'The dry unit weights are ' + four.slice().sort(function (a, b) { return b.d - a.d; }).map(function (x, i) { return tex(fx(x.g, 1) + '/' + fx(1 + x.w / 100, 2) + ' = ' + fx(x.d, 1)); }).join(', ') + ' kN/m³, and the highest belongs to the tightest packing. The heaviest sample owes its weight to water, and the driest one is loose.',
+        why: 'The dry unit weights are ' + four.slice().sort(function (a, b) { return b.d - a.d; }).map(function (x, i) { return tex(fx(x.g, 1) + '/' + fx(1 + x.w / 100, 2) + ' = ' + fx(x.d, 1)); }).join(', ') + ' kN/m³, and the highest belongs to the tightest packing. The heaviest sample owes its weight to water, and the driest one is packed more loosely.',
         meta: { kind: kind } });
     }
     const s = r.pick(s10Soils), rho = r.step.apply(null, s[1]), e0 = r.step.apply(null, s[2]), V = r.int(180, 920), Ms = Math.round(rho * V / (1 + e0)), M = Ms + Math.round(r.step.apply(null, s[3]) * e0 * Ms / rho);
@@ -8667,6 +8667,8 @@
   const s12N = function (x, d) { return Number(fx(x, d || 0)).toLocaleString('en-US', { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 }).replace('-', '−'); };
   const s12T = function (x, d) { return s12N(x, d).replace(/,/g, '{,}').replace('−', '-'); };
   const s12P = function (x, d) { return x < 0 ? '(' + s12T(x, d) + ')' : s12T(x, d); };
+  // a length in text to three significant figures, rounded once
+  const s12F = function (v) { const w = Number(v.toPrecision(3)); return s12N(w, w < 100 ? 1 : 0); };
   const s12Sin = function (a) { return Math.sin(E().rad(a)); }, s12Cos = function (a) { return Math.cos(E().rad(a)); }, s12Tan = function (a) { return Math.tan(E().rad(a)); };
   // a direction in three digits, and in words
   const s12Az = function (a) { return ('00' + ((Math.round(a) % 360 + 360) % 360)).slice(-3); };
@@ -8721,7 +8723,7 @@
       return num({ prompt: land[0] + land[1] + ' the top of ' + g[0] + ' crops out and dips ' + dip + '° toward the ' + way + '. From the outcrop toward the ' + way + ' the ground ' + (side === 0 ? 'is level' : side > 0 ? 'rises steadily at ' + a + '°' : 'falls steadily at ' + a + '°') + '. A drill rig can go ' + most + ' m straight down. What is the greatest distance from the outcrop, measured on the map, at which a hole can still reach the bed? Answer in meters, to three significant figures.',
         answer: x, sf: 3, unit: 'm', hints: [side ? 'With each meter toward the ' + way + ' both the bed and the ground change their elevation. By how much does the depth grow?' : 'How much deeper does the bed lie with each meter down the dip?', side ? 'The bed drops by ' + tex('\\tan\\delta') + ' for each meter. ' + (side > 0 ? 'Rising ground adds its own tangent to that.' : 'Falling ground takes its own tangent away from that.') : 'Solve ' + tex('d = x\\tan\\delta') + ' for ' + tex('x') + '.'],
         why: (side ? 'For each meter the bed drops ' + tex('\\tan ' + dip + '^\\circ = ' + fx(s12Tan(dip), 4)) + ' m and the ground ' + (side > 0 ? 'climbs ' : 'drops ') + tex('\\tan ' + a + '^\\circ = ' + fx(s12Tan(a), 4)) + ' m, so the depth grows by ' + fx(per, 4) + ' m and ' + tex('x = ' + most + '/' + fx(per, 4) + ' = ' + three(x)) : tex('x = \\dfrac{' + most + '}{\\tan ' + dip + '^\\circ} = ' + three(x))) + ' m. ' +
-          (side > 0 ? 'On level ground the limit would lie farther out, at ' + s12N(Number((most / s12Tan(dip)).toPrecision(3))) + ' m.' : side < 0 ? 'On level ground the limit would lie closer in, at ' + s12N(Number((most / s12Tan(dip)).toPrecision(3))) + ' m.' : 'If the bed dipped twice as steeply, the limit would lie closer in, at ' + s12N(Number((most / s12Tan(2 * dip)).toPrecision(3))) + ' m.'),
+          (side > 0 ? 'On level ground the limit would lie farther out, at ' + s12F(most / s12Tan(dip)) + ' m.' : side < 0 ? 'On level ground the limit would lie closer in, at ' + s12F(most / s12Tan(dip)) + ' m.' : 'If the bed dipped twice as steeply, the limit would lie closer in, at ' + s12F(most / s12Tan(2 * dip)) + ' m.'),
         meta: { kind: kind, py: 'earth.solve(lambda x: x * math.sin(math.radians(' + dip + (side ? (side > 0 ? ' + ' : ' - ') + a : '') + ')) / math.cos(math.radians(' + dip + '))' + (a ? ' / math.cos(math.radians(' + a + '))' : '') + ' - ' + most + ', 1, 1e5)' } });
     }
     if (kind === 'core log') {
@@ -8738,7 +8740,7 @@
     // sites around an outcrop, each by its angle from the direction of dip: the right one is hardly down the dip, whatever its distance
     const strike = 5 * r.int(0, 71), down = strike + 90, dip = r.int(10, 30), s = r.pick([-1, 1]), what = r.pick(['gypsum', 'coal', 'limestone', 'quartzite']);
     const site = [[s * r.int(56, 76), r.step(340, 900, 10)], [180 + r.pick([-1, 1]) * r.int(0, 50), r.step(140, 560, 10)], [r.pick([-1, 1]) * r.int(0, 14), r.step(260, 620, 10)], [-s * r.int(24, 44), r.step(330, 900, 10)]], c = site.map(function (q) { return q[1] * s12Cos(q[0]); }), L = site.map(function (q) { return q[1]; });
-    if (c[0] < 100 || c[2] < 1.25 * c[0] || c[3] < 1.25 * c[0] || !spread([c[2], c[3]], 0.05) || !spread(L, 0.03)) again();
+    if (c[0] < 100 || c[2] < 1.25 * c[0] || c[3] < 1.25 * c[0] || !spread([c[2], c[3]], 0.05) || !spread(L, 0.03) || Math.min.apply(null, L) === L[0]) again();
     const at = site.map(function (q) { return s12Az(down + q[0]); }), say = function (k) { return L[k] + ' m from the outcrop, on a bearing of ' + at[k]; }, deep = c.map(function (x) { return x * s12Tan(dip); });
     s12Same(fx(roundTo(c[0], 0) * s12Tan(dip), 0), fx(deep[0], 0));
     return mc(r, { prompt: 'On a level plain in an invented area the top of a bed of ' + what + ' is exposed at one place and covered by soil everywhere else. The bed is a plane with strike ' + s12Az(strike) + ' and dip ' + dip + ' (dips ' + s12Toward(down) + '). A vertical hole can be drilled at one of four places. At which of them would it reach the bed at the least depth?',
@@ -8802,15 +8804,15 @@
         meta: { kind: kind, py: '[x for g, t, b in (' + order.map(function (k) { return '(' + [gr[k], zt[k], zb[k]].join(', ') + ')'; }).join(', ') + ') for x in (g - b, min(g, t) - b)]' } });
     }
     // four places: the least depth, a higher bed under high ground, the place that a lost minus sign favors, and either the lowest ground over a deep bed or
-    // a second high bed under still higher ground
+    // a second high bed under still higher ground; then the place of the lost minus sign has the lowest ground, so that the lowest ground is never the right one
     const G0 = r.int(160, 420), Z0 = -10 * r.int(6, 24), hill = [G0 + r.int(55, 140), Z0 + 10 * r.int(1, 4)], valley = r.int(0, 1) === 1, last = valley ? [G0 - r.int(18, 70), Z0 - 10 * r.int(4, 12)] : [hill[0] + r.int(12, 60), Z0 + 10 * r.int(1, 5)];
-    const place = [[G0, Z0], hill, last, [G0 + r.int(-10, 40), Z0 - 10 * r.int(13, 20)]], dep = place.map(function (p) { return p[0] - p[1]; }), lost = place.map(function (p) { return p[0] + p[1]; }), high = !valley && last[1] > hill[1] ? last : hill;
-    if (dep.slice(1).some(function (x) { return x < 1.05 * dep[0] || x < dep[0] + 14; }) || !spread(dep, 0.02) || Math.max(hill[1], last[1]) >= 0 || hill[1] === last[1] || last[0] < 40 || lost[3] !== Math.min.apply(null, lost)) again();
+    const place = [[G0, Z0], hill, last, [valley ? G0 + r.int(-10, 40) : G0 - r.int(15, 60), Z0 - 10 * r.int(13, 20)]], dep = place.map(function (p) { return p[0] - p[1]; }), lost = place.map(function (p) { return p[0] + p[1]; }), high = !valley && last[1] > hill[1] ? last : hill;
+    if (dep.slice(1).some(function (x) { return x < 1.05 * dep[0] || x < dep[0] + 14; }) || !spread(dep, 0.02) || Math.max(hill[1], last[1]) >= 0 || hill[1] === last[1] || last[0] < 40 || Math.min.apply(null, lost.slice(0, 3)) < lost[3] + 5) again();
     const say = function (p) { return 'Ground at ' + p[0] + ' m, contour reading ' + s12N(p[1]) + ' m'; };
     return mc(r, { prompt: 'An invented map shows ' + r.pick(s12Tops.slice(0, 3))[0] + ' by contours of its elevation, all of them below sea level. A company can drill at one of four places. For each, the choices give the elevation of the ground and the contour that passes there. Where does the drill reach the bed at the least depth?',
       right: say(place[0]), wrong: place.slice(1).map(say),
       hints: ['Neither the highest part of the bed nor the lowest ground settles it alone.', 'Depth is the elevation of the ground minus the elevation of the bed. Mind the minus signs.'],
-      why: 'The depths are ' + place.map(function (p, k) { return tex(p[0] + ' - (' + p[1] + ') = ' + dep[k]); }).join(', ').replace(/, ([^,]*)$/, ' and $1') + ' m, and the least is ' + dep[0] + ' m. The bed is highest where the ground is at ' + high[0] + ' m, but there the hole starts on high ground. ' + (valley ? 'The lowest ground, at ' + last[0] + ' m, lies over a deeper part of the bed. ' : '') + 'Dropping the minus signs would favor the place with the contour ' + s12N(place[3][1]) + ' m, where the bed is deepest of all.',
+      why: 'The depths are ' + place.map(function (p, k) { return tex(p[0] + ' - (' + p[1] + ') = ' + dep[k]); }).join(', ').replace(/, ([^,]*)$/, ' and $1') + ' m, and the least is ' + dep[0] + ' m. The bed is highest where the ground is at ' + high[0] + ' m, but there the hole starts on high ground. ' + (valley ? 'The lowest ground, at ' + last[0] + ' m, lies over a deeper part of the bed. Dropping the minus signs would favor the place with the contour ' + s12N(place[3][1]) + ' m, where the bed is deepest of all.' : 'The lowest ground, at ' + place[3][0] + ' m, lies over the deepest part of the bed, and dropping the minus signs would favor that same place.'),
       meta: { kind: kind } });
   };
 
@@ -8883,7 +8885,7 @@
     return mc(r, { prompt: s.rock + ' consists of ' + (100 - x) + '% ' + s.p + ' and ' + x + '% ' + s.q + ' by weight. ' + s.text + 'The rock is heated slowly, and the temperature has just begun to climb above ' + s2N(s.t) + ' °C. What does the rock consist of now?',
       right: say(left, s.e), wrong: [say(gone, s.e), say(left, x), say(gone, x)],
       hints: ['What composition does the first melt have, and how long does it keep it?', 'The temperature can climb only after one of the two minerals is used up. Compare the rock with the eutectic to see which one.'],
-      why: 'Both minerals melt together in the proportions of the eutectic, ' + (100 - s.e) + '% ' + s.p + ' and ' + s.e + '% ' + s.q + '. The rock has more ' + left + ' than that, so ' + gone + ' runs out first' + ((x > s.e) === (x < 50) ? ', although there was more of it in the rock' : '') + '. The melt takes on the composition of the rock, ' + x + '% ' + s.q + ', only when the last crystal has melted.',
+      why: 'Both minerals melt together in the proportions of the eutectic, ' + (100 - s.e) + '% ' + s.p + ' and ' + s.e + '% ' + s.q + '. The rock has more ' + left + ' than that, so ' + gone + ' runs out first' + (x !== 50 && (x > s.e) === (x < 50) ? ', although there was more of it in the rock' : '') + '. The melt takes on the composition of the rock, ' + x + '% ' + s.q + ', only when the last crystal has melted.',
       meta: { kind: kind } });
   };
 
@@ -8943,6 +8945,7 @@
     const left = settle ? p : Math.round(100 * Math.pow(k, 1 / (Dt - 1))), less = settle ? Math.round(100 * (den(Dt, F1) / k - Dt) / (1 - Dt)) : p, more = Math.round(F1 * k), niA = ni1 * sink(Dn, left), niB = ni1 * melt(Dn, less);
     const ppm = function (x) { return fx(x, x < 20 ? 1 : 0); };
     if (k < 1.45 || k > 2.35 || Math.abs(left - 50) < 4 || less < 3 || F1 - less < 3 || niA < 3) again();
+    if (Math.abs((settle ? melt(Dt, less) : sink(Dt, left)) / k - 1) > 0.06) again();      // the other history has to raise thorium "about as much"
     const say = [function (p) { return 'Crystals settled out of the first magma until ' + p + '% of it was left'; }, function (p) { return 'The mantle melted ' + (p < F1 ? 'less' : 'more') + ' the second time, ' + p + '% instead of ' + F1 + '%'; }];
     return mc(r, { prompt: 'Two lavas come from one invented volcano. The first holds ' + fx(th1, 1) + ' ppm of thorium and ' + ni1 + ' ppm of nickel, and it formed when ' + F1 + '% of the mantle rock melted. The second holds ' + fx(th2, 1) + ' ppm of thorium and ' + ppm(settle ? niA : niB) + ' ppm of nickel. Take ' + tex('D = 0.01') + ' for thorium and ' + tex('D = ' + fx(Dn, 1)) + ' for nickel, in batch melting of the mantle and in Rayleigh crystallization alike. Which history of the second lava fits both elements?',
       right: settle ? say[0](left) : say[1](less), wrong: (settle ? [say[1](less)] : [say[0](left)]).concat([say[0](100 - left), say[1](more)]),
@@ -9808,7 +9811,7 @@
     }
     const bad = r.int(0, 3), dev = bad === 0 ? r.step(0.006, 0.014, 0.0001) : -mins[bad][1] * g * r.step(0.18, 0.4, 0.01), seen = mins.map(function (m, k) { return roundTo(i0 + m[1] * g + (k === bad ? dev : 0), 4); }), say = function (k) { return mins[k][0] + ': ' + tex(s6RbSr + ' = ' + fx(mins[k][1], mins[k][2])) + ' and ' + tex(s6Sr + ' = ' + fx(seen[k], 4)); };
     if (Math.abs(dev) < 0.005 || fx(i0 + mins[bad][1] * roundTo(g, 6), 4) !== fx(i0 + mins[bad][1] * g, 4)) again();
-    return mc(r, { prompt: 'Four minerals of a granite crystallized together ' + s6Txt(T) + ' million years ago with ' + tex(s6Sr + ' = ' + fx(i0, 4)) + '. ' + r.pick(['Much later a warm fluid passed through the rock and exchanged strontium with one of them.', 'Weathering has since opened one of them, and it has exchanged strontium with rainwater.']) + ' The decay constant of rubidium-87 is ' + tex(s6LamRb) + ' per year. Which mineral was it?',
+    return mc(r, { prompt: 'Four minerals of a granite crystallized together ' + s6Txt(T) + ' million years ago with ' + tex(s6Sr + ' = ' + fx(i0, 4)) + '. ' + r.pick(['Much later a warm fluid passed through the rock and exchanged strontium with one of them.', 'Weathering has since opened one of them, and it has exchanged strontium with rainwater.'].slice(0, bad === 0 ? 1 : 2)) + ' The decay constant of rubidium-87 is ' + tex(s6LamRb) + ' per year. Which mineral was it?',
       right: say(bad), wrong: [0, 1, 2, 3].filter(function (k) { return k !== bad; }).map(say),
       hints: ['Minerals that stayed closed lie on one isochron. You know where it starts and how old it is, so you can work out its slope.', 'For each mineral compare its ' + tex(s6Sr) + ' with the starting ratio plus ' + tex(s6RbSr + '\\,(e^{\\lambda t} - 1)') + '.'],
       why: 'The slope of the isochron is ' + tex('e^{\\lambda t} - 1 = ' + fx(g, 6)) + '. For the ' + mins[bad][0].toLowerCase() + ' the line gives ' + tex(fx(i0, 4) + ' + ' + fx(mins[bad][1], mins[bad][2]) + ' \\times ' + fx(g, 6) + ' = ' + fx(i0 + mins[bad][1] * g, 4)) + ', but the mineral has ' + fx(seen[bad], 4) + '. The other three lie on the line. A high or a low ratio alone shows nothing: it goes with the rubidium in the mineral.',
@@ -10597,7 +10600,7 @@
       const k = r.pick([2, 3, 4, 5, 1.5, 2.5]), r0 = r.pick([10, 12, 16, 20, 24, 30, 40]), t0 = r.pick([8, 10, 12, 15, 20, 25, 30, 40]), out = r.int(0, 3) > 0, d1 = out ? r0 : r0 * k, d2 = out ? r0 * k : r0, f = d2 / d1, s = r.step(0.2, 0.9, 0.05);
       const t1 = out ? t0 : t0 * k * k, vals = [f * f, f, 1 / (f * f), Math.sqrt(f)].map(function (x) { return Number((x * t1).toPrecision(3)); });
       if (t1 % 1 || t1 > 600 || !spread(vals, 0.1) || Math.min.apply(null, vals) < 1) again();
-      const say = function (x) { return 'After about ' + s9N(x, x < 10 && x % 1 ? 1 : 0) + ' minutes'; };
+      const say = function (x) { return 'After about ' + s9N(x, x < 10 && x % 1 ? 1 : 0) + (x === 1 ? ' minute' : ' minutes'); };
       return mc(r, { prompt: 'A well in a wide, uniform, confined aquifer has just started to pump at a steady rate. An observation well ' + d1 + ' m away shows a drawdown of ' + fx(s, 2) + ' m after ' + t1 + ' minutes. When will an observation well ' + d2 + ' m away show the same drawdown?',
         right: say(vals[0]), wrong: vals.slice(1).map(say),
         hints: ['By the Theis equation the drawdown depends on distance and time only through ' + tex('u') + '. When is ' + tex('u') + ' the same at both wells?', tex('u = \\dfrac{r^2S}{4Tt}') + ', so ' + tex('r^2/t') + ' must be the same.'],

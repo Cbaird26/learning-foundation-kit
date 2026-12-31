@@ -105,6 +105,7 @@ When all thirteen files are done, run, in this order:
     cd /home/claude/earth && python3 toolkit/validate.py CODE
     python3 tests/audits.py CODE             (all the audits, each with a line that says what it looks for)
     python3 toolkit/mutate.py CODE           (every course with a code item: wrong programs that its tests let pass)
+    python3 tests/speed_test.py CODE         (every course with programs: those that are slow in the page's Python)
 
 Read every line that the audits list. How to take some of them:
 
@@ -115,6 +116,8 @@ Read every line that the audits list. How to take some of them:
 - `figure_reuse`: fair for a standard chart with a new point on it, not for a picture that the article has explained.
 - `giveaway`: sharing the subject is normal, so read each pair; an article line that states a question's situation and its
   answer has to change.
+- `unit_labels`: in a section, a map or a log, does every number stand on its own bed? Look at the picture; colors on a map and
+  patterns in its section are meant.
 - `overlap`: a matrix row has to use the words of the subject; change it only if a learner who has not understood could answer
   from that sentence of the article alone.
 - `curve_hit`: is every part of the right curve clickable?

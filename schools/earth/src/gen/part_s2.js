@@ -67,7 +67,7 @@
     return mc(r, { prompt: s.rock + ' consists of ' + (100 - x) + '% ' + s.p + ' and ' + x + '% ' + s.q + ' by weight. ' + s.text + 'The rock is heated slowly, and the temperature has just begun to climb above ' + s2N(s.t) + ' °C. What does the rock consist of now?',
       right: say(left, s.e), wrong: [say(gone, s.e), say(left, x), say(gone, x)],
       hints: ['What composition does the first melt have, and how long does it keep it?', 'The temperature can climb only after one of the two minerals is used up. Compare the rock with the eutectic to see which one.'],
-      why: 'Both minerals melt together in the proportions of the eutectic, ' + (100 - s.e) + '% ' + s.p + ' and ' + s.e + '% ' + s.q + '. The rock has more ' + left + ' than that, so ' + gone + ' runs out first' + ((x > s.e) === (x < 50) ? ', although there was more of it in the rock' : '') + '. The melt takes on the composition of the rock, ' + x + '% ' + s.q + ', only when the last crystal has melted.',
+      why: 'Both minerals melt together in the proportions of the eutectic, ' + (100 - s.e) + '% ' + s.p + ' and ' + s.e + '% ' + s.q + '. The rock has more ' + left + ' than that, so ' + gone + ' runs out first' + (x !== 50 && (x > s.e) === (x < 50) ? ', although there was more of it in the rock' : '') + '. The melt takes on the composition of the rock, ' + x + '% ' + s.q + ', only when the last crystal has melted.',
       meta: { kind: kind } });
   };
 
@@ -127,6 +127,7 @@
     const left = settle ? p : Math.round(100 * Math.pow(k, 1 / (Dt - 1))), less = settle ? Math.round(100 * (den(Dt, F1) / k - Dt) / (1 - Dt)) : p, more = Math.round(F1 * k), niA = ni1 * sink(Dn, left), niB = ni1 * melt(Dn, less);
     const ppm = function (x) { return fx(x, x < 20 ? 1 : 0); };
     if (k < 1.45 || k > 2.35 || Math.abs(left - 50) < 4 || less < 3 || F1 - less < 3 || niA < 3) again();
+    if (Math.abs((settle ? melt(Dt, less) : sink(Dt, left)) / k - 1) > 0.06) again();      // the other history has to raise thorium "about as much"
     const say = [function (p) { return 'Crystals settled out of the first magma until ' + p + '% of it was left'; }, function (p) { return 'The mantle melted ' + (p < F1 ? 'less' : 'more') + ' the second time, ' + p + '% instead of ' + F1 + '%'; }];
     return mc(r, { prompt: 'Two lavas come from one invented volcano. The first holds ' + fx(th1, 1) + ' ppm of thorium and ' + ni1 + ' ppm of nickel, and it formed when ' + F1 + '% of the mantle rock melted. The second holds ' + fx(th2, 1) + ' ppm of thorium and ' + ppm(settle ? niA : niB) + ' ppm of nickel. Take ' + tex('D = 0.01') + ' for thorium and ' + tex('D = ' + fx(Dn, 1)) + ' for nickel, in batch melting of the mantle and in Rayleigh crystallization alike. Which history of the second lava fits both elements?',
       right: settle ? say[0](left) : say[1](less), wrong: (settle ? [say[1](less)] : [say[0](left)]).concat([say[0](100 - left), say[1](more)]),

@@ -1,0 +1,394 @@
+@lesson
+title: Nonlinear problems, Gauss–Newton and adjoints
+summary: Solve problems whose data depend on the unknowns in a curved way by a sequence of linear ones, recognize when the sequence goes astray, and get the gradient for thousands of unknowns from one backward run.
+objective: Linearize a forward model, derive the Gauss–Newton step, and locate a source from arrival times in code.
+objective: Control a step by a line search or by the Levenberg–Marquardt method, and test for local minima with several starts.
+objective: Derive the adjoint of a small chain of steps, and compute a gradient by one forward and one backward sweep.
+objective: Choose between Gauss–Newton, gradient methods and sampling for a given problem.
+reading: Data Assimilation Fundamentals, by Evensen, Vossepoel and van Leeuwen (2022, open access): the parts on Gauss–Newton iterations and on their incremental form in the chapter on the maximum a posteriori solution. Then MIT OpenCourseWare 12.864, Inference from Data and Models: the lecture notes on nonlinear least squares and on adjoint models.
+
+@article
+At night an invented glacier cracks. Six geophones in the ice, up to a kilometer apart, record when the jolt arrives, to about 1.5 ms. Where did the ice break, and when? If the crack opened at the place $(x, y)$ at the time $t_0$ and sound crosses the ice at $c = 3.8$ m/ms (3,800 m/s), geophone $i$ hears it at
+
+$$t_i = t_0 + \frac{1}{c}\sqrt{(x - x_i)^2 + (y - y_i)^2}.$$
+
+The time $t_0$ enters linearly. The place does not, and no matrix $\mathbf{G}$ turns $(x, y, t_0)$ into arrival times.
+
+### A line at every step
+
+Write the forward model as $\mathbf{d} = \mathbf{g}(\mathbf{m}) + \mathbf{e}$. Near a first guess $\mathbf{m}$ every smooth model is nearly linear:
+
+$$\mathbf{g}(\mathbf{m} + \boldsymbol\delta) \approx \mathbf{g}(\mathbf{m}) + \mathbf{J}\,\boldsymbol\delta, \qquad J_{ij} = \frac{\partial g_i}{\partial m_j}.$$
+
+$\mathbf{J}$ is the **Jacobian**. For the crack its row $i$ is $\left(\dfrac{x - x_i}{c\,r_i},\ \dfrac{y - y_i}{c\,r_i},\ 1\right)$, with $r_i$ the distance to geophone $i$. Now the change $\boldsymbol\delta$ is the unknown of a linear problem whose data are the residuals $\mathbf{r} = \mathbf{d} - \mathbf{g}(\mathbf{m})$, and week 1 solves it:
+
+$$\mathbf{J}^\mathsf{T}\mathbf{J}\,\boldsymbol\delta = \mathbf{J}^\mathsf{T}\mathbf{r}.$$
+
+Add $\boldsymbol\delta$ to $\mathbf{m}$, compute new residuals and a new $\mathbf{J}$, and repeat. This is the **Gauss–Newton** method. (With unequal errors, divide each row and residual by its $\sigma_i$. A prior adds rows, as in week 4.) Ludwig Geiger located earthquakes this way in 1910, and catalogs are still made with descendants of his method.
+
+```python
+import math
+import earth
+
+geophones = [(0, 0), (450, 80), (900, 0), (120, 520), (980, 560), (500, 900)]   # m
+arrivals = [205, 102, 128, 156, 117, 159]                                       # ms
+SPEED = 3.8                                                                     # m per ms
+
+def misfit(m):
+    """Residuals and the sum of their squares for a source m = [x, y, origin time]."""
+    r = [t - m[2] - math.dist(m[:2], g) / SPEED for t, g in zip(arrivals, geophones)]
+    return r, sum(v * v for v in r)
+
+def locate(m, careful):
+    for _ in range(12):
+        r, before = misfit(m)
+        J = []
+        for gx, gy in geophones:
+            slow = 1 / (SPEED * math.dist(m[:2], (gx, gy)))
+            J.append([(m[0] - gx) * slow, (m[1] - gy) * slow, 1.0])
+        step, share = earth.least_squares(J, r), 1.0
+        while careful and share > 1e-3:
+            if misfit([a + share * b for a, b in zip(m, step)])[1] <= before:
+                break
+            share /= 2                                      # line search: halve the step
+        m = [a + share * b for a, b in zip(m, step)]
+        print([round(v) for v in m], f'{math.sqrt(misfit(m)[1] / 6):.1f} ms')
+        if max(abs(share * b) for b in step) < 0.1:
+            break
+
+locate([200, 200, 0], careful=False)
+print()
+locate([100, 900, 0], careful=True)
+```
+
+From $(200, 200)$ the first step goes to $(608, 352)$, the second to $(640, 359)$, and the residuals fall to 0.7 ms. At the end $\sigma^2(\mathbf{J}^\mathsf{T}\mathbf{J})^{-1}$ gives standard errors of 3.4 m in $x$ and $y$ and 0.6 ms in $t_0$. This error ellipse is right as long as $\mathbf{g}$ is nearly straight across it. If it is not, sample.
+
+```drawing
+size 400 370
+title Misfit of the arrival times (gray contours: 5, 15, 30, 45, 60 and 80 ms), the geophones (squares) and two searches: from the lower left (blue) and from the upper left with a line search (red, dashed). The star is the solution.
+axes 52 12 334 304 -50 1050 -50 950 xlabel="East (m)" ylabel="North (m)"
+curve @630,334 @629,335 @622,340 @620,342 @615,350 @615,352 @614,355 @614,365 @615,370 @615,370 @620,378 @622,380 @630,385 @632,385 @635,386 @645,385 @645,385 @655,380 @655,380 @660,376 @664,370 @665,368 @667,360 @668,355 @667,350 @665,344 @662,340 @660,337 @655,334 @650,332 @640,331 @635,332 closed weight=1 tone=gray
+curve @645,275 @630,277 @610,285 @600,291 @588,300 @579,310 @569,325 @563,340 @559,355 @560,380 @564,395 @570,406 @580,419 @594,430 @605,436 @620,440 @645,441 @660,438 @675,431 @690,421 @700,411 @708,400 @715,388 @722,370 @724,350 @722,330 @715,313 @706,300 @695,290 @685,283 @665,276 @650,275 closed weight=1 tone=gray
+curve @630,189 @598,200 @571,215 @545,234 @524,255 @505,279 @490,306 @480,340 @477,380 @485,420 @498,450 @515,473 @539,495 @565,511 @595,522 @635,527 @675,522 @706,510 @730,494 @755,471 @775,446 @790,421 @804,390 @813,355 @813,315 @802,280 @785,253 @765,231 @740,212 @710,196 @680,188 @635,188 closed weight=1 tone=gray
+curve @655,85 @600,99 @560,123 @520,154 @484,185 @449,220 @421,260 @401,310 @394,370 @400,425 @419,480 @445,523 @480,559 @520,585 @570,605 @625,616 @685,614 @740,597 @780,569 @812,535 @841,495 @870,451 @895,407 @915,360 @921,300 @905,249 @877,210 @840,175 @802,145 @760,117 @715,95 @660,85 closed weight=1 tone=gray
+curve @603,-50 @560,-22 @529,10 @500,51 @470,94 @430,124 @395,152 @362,190 @336,235 @319,280 @309,340 @312,405 @324,465 @340,515 @361,560 @390,600 @425,633 @470,660 @520,680 @568,695 @625,708 @685,717 @750,714 @800,697 @840,667 @870,626 @890,585 @915,535 @945,495 @980,461 @1015,430 @1050,396 weight=1 tone=gray
+curve @1050,182 @1040,174 @1030,166 @1020,159 @1005,151 @995,145 @985,140 @970,133 @955,126 @945,121 @931,115 @920,110 @905,103 @895,98 @881,90 @870,83 @860,77 @850,70 @837,60 @830,54 @820,45 @809,35 @799,25 @790,16 @780,6 @770,-4 @764,-10 @752,-20 @740,-30 @730,-37 @720,-43 @707,-50 weight=1 tone=gray
+curve @341,-50 @324,-15 @304,25 @284,60 @262,100 @244,135 @224,175 @208,215 @194,260 @185,310 @185,360 @193,410 @205,456 @216,500 @225,550 @234,600 @245,645 @262,685 @286,720 @315,745 @355,766 @400,780 @450,789 @495,797 @542,810 @580,825 @620,846 @655,867 @693,890 @727,910 @765,931 @802,950 weight=1 tone=gray
+mark @0,0 square size=11
+mark @450,80 square size=11
+mark @900,0 square size=11
+mark @120,520 square size=11
+mark @980,560 square size=11
+mark @500,900 square size=11
+pline @200,200 @608,352 @640,359 @640,358 @640,358 weight=2 tone=blue
+pline @100,900 @497,461 @640,362 @640,358 @640,358 weight=2 tone=red dash
+mark @200,200 dot size=9 tone=blue
+mark @100,900 dot size=9 tone=red
+mark @640,358 star size=17
+```
+
+### When the step is too long
+
+From $(100, 900)$, a corner outside the network, the plain method leaps to a point almost 900 m beyond the southern edge of the network, and its next steps are longer still. The straight line was followed far beyond the region where it is true. Two cures are standard. A **line search** shortens the step until the misfit really falls: the second search in the figure halves its first step twice and then arrives. The **Levenberg–Marquardt** method adds damping, $(\mathbf{J}^\mathsf{T}\mathbf{J} + \lambda\mathbf{I})\,\boldsymbol\delta = \mathbf{J}^\mathsf{T}\mathbf{r}$. It raises $\lambda$ after a failed step and lowers it after a good one. With a small $\lambda$ the step is that of Gauss–Newton, with a large one a short step straight downhill.
+
+Neither cure climbs out of a valley. If the misfit has several, the answer depends on the start: it is a **local minimum**. So start from many places. If they end in one, that is evidence, though no proof, that there is only one.
+
+### A million unknowns
+
+The friction under an ice sheet, or the wave speed in every block of the crust, are unknowns by the million. $\mathbf{J}$ needs one run of the model for each of them. But to go downhill only the **gradient** of $\Phi = \tfrac12|\mathbf{r}|^2$ is needed, $\nabla\Phi = -\mathbf{J}^\mathsf{T}\mathbf{r}$, and this product can be had without $\mathbf{J}$.
+
+Take a model that steps through time, $h_{n+1} = f(h_n, k)$, from $h_0$ to $h_N$, with $\Phi = \tfrac12(h_N - y)^2$. Ask how much $\Phi$ changes with each $h_n$, and call it $\lambda_n = \partial\Phi/\partial h_n$. The last one is known, $\lambda_N = h_N - y$. The chain rule gives the others backward in time:
+
+$$\lambda_n = \frac{\partial f}{\partial h_n}\,\lambda_{n+1}, \qquad \frac{\partial\Phi}{\partial h_0} = \lambda_0, \qquad \frac{\partial\Phi}{\partial k} = \sum_{n=0}^{N-1}\lambda_{n+1}\,\frac{\partial f}{\partial k}\bigg|_n .$$
+
+This is the **adjoint** method. One run forward stores the $h_n$, and one run backward carries $\lambda$. With ten thousand parameters there are ten thousand sums, and still only two runs. If there are data at other times too, each adds its $h_n - y_n$ to $\lambda_n$ as the sweep passes. Seismologists fit whole seismograms in this way, called full waveform inversion (Albert Tarantola, 1984). Weather services use it to find the state of the air (week 9), and the training of neural networks by backpropagation is the same sweep (week 11).
+
+An adjoint is easy to get wrong. Compare it with $[\Phi(k + \epsilon) - \Phi(k - \epsilon)]/2\epsilon$ before you use it.
+
+### Limits
+
+The method needs a derivative, so switches such as "if it freezes" need care. The stored states can fill a memory. And a wiggle in the data has many neighbors: if a predicted wave is off by more than half a period, the search locks on to the wrong swing. This is called cycle skipping. Longer waves first, then shorter ones, is the usual remedy.
+
+@example
+title: Good start, bad start
+problem: A dye in an invented lake fades as $100\,e^{-kt}$ percent. After 2 days 55% is left and after 5 days 24%. Find $k$ by Gauss–Newton, starting from 0.20 per day, and then from 1.5.
+step: With one unknown the step is $\delta = \sum J_ir_i/\sum J_i^2$, and $J_i = -100\,t_i\,e^{-kt_i}$.
+step: At $k = 0.20$ the model gives 67.0 and 36.8, so $r = (-12.0, -12.8)$ and $J = (-134, -184)$. The step is $\delta = 3{,}965/51{,}800 = 0.077$, and $k$ becomes 0.277.
+step: The next steps are 0.0147 and 0.0006. After three steps $k = 0.292$ per day, with residuals of −0.8 and +0.8%.
+step: At $k = 1.5$ nearly nothing is left after 5 days, and the model hardly feels $k$ anymore: $J = (-10.0, -0.3)$. The residuals are 50 and 24, and the step is −5.1. It leads to $k = -3.6$, a dye that grows. The misfit becomes astronomical.
+step: Halve the step: $k = -1.04$ is still worse than the start. Halve again: $k = 0.23$ fits far better. From there three plain steps finish the job.
+answer: $k = 0.292$ per day. A flat stretch of the forward model makes a step too long, and a line search repairs it.
+
+@example
+title: One sweep back
+problem: The level of an invented pond changes from day to day by an inflow $q$ and a loss $k\,h_n$: $h_{n+1} = h_n + q - k h_n$. With $h_0 = 2.0$ m, $q = 0.30$ m and $k = 0.40$ the third day was measured at $y = 1.20$ m. How does $\Phi = \tfrac12(h_3 - y)^2$ change with $h_0$, $q$ and $k$?
+step: Forward: $h_1 = 0.6\times2.0 + 0.3 = 1.50$, $h_2 = 1.20$, $h_3 = 1.02$ m.
+step: Start of the way back: $\lambda_3 = 1.02 - 1.20 = -0.18$. Each day back multiplies by $\partial f/\partial h = 1 - k = 0.6$, which gives $\lambda_2 = -0.108$, $\lambda_1 = -0.0648$ and $\lambda_0 = -0.0389$.
+step: $\partial\Phi/\partial h_0 = \lambda_0 = -0.039$. The first level is nearly forgotten.
+step: $\partial f/\partial q = 1$, so $\partial\Phi/\partial q = \lambda_1 + \lambda_2 + \lambda_3 = -0.353$.
+step: $\partial f/\partial k = -h_n$, so $\partial\Phi/\partial k = 0.0648\times2.0 + 0.108\times1.5 + 0.18\times1.2 = 0.508$.
+step: Three derivatives came from one sweep. All point the same way: more water at the start, more inflow or less loss would bring $h_3$ up to the measurement.
+answer: $-0.039$ per meter of $h_0$, $-0.353$ per meter of daily inflow, and $+0.508$ per unit of $k$.
+
+@mistakes
+- Taking the end of one search for the answer, without a second start.
+- Quoting the error ellipse of the last step when the source lies outside the network, where the straight-line picture fails.
+- Setting the first $\lambda$ of a backward sweep to the data instead of to the residual.
+- Changing the forward model and forgetting to change its adjoint.
+
+@practice num
+prompt: A cave in invented limestone lowers gravity above it by $g(z) = A/z^2$, where $z$ is the depth of its center in m and $A = 4{,}000$ µGal m² is known from its size. The measured low is 30 µGal. Start at $z = 10$ m and make one Gauss–Newton step. What is the new depth, in m? Answer to two decimal places.
+answer: 11.250
+check: 10 + (30 - 4000 / 10 ** 2) / nderiv(lambda z: 4000 / z ** 2, 10)
+tol: 0.01
+unit: m
+hint: The derivative is $dg/dz = -2A/z^3$.
+hint: With one datum and one unknown the step is the residual divided by the derivative.
+solution: At 10 m the model gives 40 µGal, so the residual is −10, and the derivative is $-2 \times 4000/1000 = -8$ µGal per meter. The step is $-10/(-8) = +1.25$ m, to 11.25 m. The exact depth, $\sqrt{4000/30} = 11.55$ m, is reached to a centimeter after two more steps. From a start at 25 m the first step would be −46 m, up into the air: there the curve is so flat that its tangent says little about places far away.
+
+@practice expr
+prompt: A magma chamber at the depth $D$ lifts the ground at the distance $r$ from the point above it by $u = \dfrac{A\,D}{(r^2 + D^2)^{3/2}}$, where $A$ contains the volume. Find the entry of the Jacobian for the depth, $\partial u/\partial D$. Type powers such as (r^2+D^2)^(5/2), and put a denominator of several factors in parentheses.
+vars: A, r, D
+lead: $\dfrac{\partial u}{\partial D} =$
+answer: A*(r^2 - 2*D^2)/(r^2 + D^2)^(5/2)
+check: lambda A, r, D: nderiv(lambda q: A * q / (r * r + q * q) ** 1.5, D)
+hint: Use the product rule on $D \times (r^2 + D^2)^{-3/2}$.
+hint: Bring both terms over $(r^2 + D^2)^{5/2}$.
+solution: $\dfrac{\partial u}{\partial D} = \dfrac{A}{(r^2+D^2)^{3/2}} - \dfrac{3AD^2}{(r^2+D^2)^{5/2}} = \dfrac{A\,(r^2 - 2D^2)}{(r^2+D^2)^{5/2}}$. Near the center it is negative: a deeper chamber lifts the ground above it less. Beyond $r = \sqrt2\,D$ it is positive, because the bulge of a deeper chamber is wider. A benchmark at $r = \sqrt2\,D$ does not feel a small change of depth at all, and a survey with all its benchmarks near that distance could not find the depth. The Jacobian shows such things before anybody goes into the field.
+
+@practice code
+prompt: The speed of sound in a glacier full of crevasses is not known, so make it a fourth unknown. With the slowness $p$ (in ms per m) the arrival time at a geophone is $t = t_0 + p\,r$, where $r$ is its distance from the source. Write `locate(geophones, arrivals, start, passes)`. `geophones` is a list of `(x, y)` in m, `arrivals` a list of times in ms with equal errors, and `start` a list `[x, y, t0, p]`. Make `passes` full Gauss–Newton steps with `earth.least_squares(J, r)` and return the list `[x, y, t0, p]`.
+starter:
+```python
+import math
+import earth
+
+
+def locate(geophones, arrivals, start, passes):
+    pass
+```
+tests:
+```python
+import math
+spots = [(0, 0), (600, 50), (850, 700), (100, 800), (400, 350), (700, 350)]
+exact = [35.0 + math.dist((310, 520), g) / 3.6 for g in spots]
+start = [450, 450, 0, 1 / 3.8]
+found = locate(spots, exact, start, 6)
+assert abs(found[0] - 310) < 1e-3 and abs(found[1] - 520) < 1e-3
+assert abs(found[2] - 35) < 1e-3 and abs(1 / found[3] - 3.6) < 1e-5
+assert start == [450, 450, 0, 1 / 3.8]
+once = locate(spots, exact, start, 1)
+assert abs(once[0] - 322.46) < 0.02 and abs(once[1] - 531.46) < 0.02
+assert abs(once[3] - 0.24727) < 1e-4
+noisy = locate(spots, [204, 188, 194, 131, 89, 153], start, 10)       # least squares, not exact
+assert abs(noisy[0] - 308.941) < 0.01 and abs(noisy[1] - 521.672) < 0.01
+```
+model:
+```python
+import math
+import earth
+
+
+def locate(geophones, arrivals, start, passes):
+    """Source position, origin time and slowness by Gauss-Newton steps."""
+    m = list(start)
+    for _ in range(passes):
+        J, r = [], []
+        for (gx, gy), t in zip(geophones, arrivals):
+            distance = math.dist(m[:2], (gx, gy))
+            J.append([m[3] * (m[0] - gx) / distance, m[3] * (m[1] - gy) / distance, 1.0, distance])
+            r.append(t - m[2] - m[3] * distance)
+        m = [a + b for a, b in zip(m, earth.least_squares(J, r))]
+    return m
+```
+hint: The row of the Jacobian has four entries: the derivatives of $t_0 + p\,r$ with respect to $x$, $y$, $t_0$ and $p$.
+hint: $\partial r/\partial x = (x - x_i)/r$. The derivative with respect to $p$ is $r$ itself.
+solution: The new column of $\mathbf{J}$ holds the distances. In the test the search starts 160 m away with a speed of 3.8 m/ms and finds the place, the time and the true speed of 3.6 after four steps. With real data the fourth unknown has a price. Distance and speed trade against each other, above all for sources outside the network, and all errors grow. If the speed is known from a hammer blow at a known place, give it a prior instead of leaving it free.
+
+@practice table
+prompt: The water in an invented soil layer follows $w_{n+1} = a\,w_n + q$ from day to day, with $a = 0.50$, $q = 4.0$ mm and $w_0 = 20.0$ mm. Measurements exist for day 2 (12.0 mm) and day 3 (9.0 mm), and $\Phi = \tfrac12\big[(w_2 - 12)^2 + (w_3 - 9)^2\big]$. Fill in the forward run $w_n$, the adjoint values $\lambda_n = \partial\Phi/\partial w_n$, and the derivative of $\Phi$ with respect to $q$. The sweep back starts with $\lambda_3 = w_3 - 9$. A day with a measurement adds its own residual to what comes from the day after it. Give every number exactly.
+header: Day | $w_n$ (mm) | Measured (mm) | $\lambda_n$
+cells: 0 | 20.0 | none | {{-0.1875}}
+cells: 1 | {{14.0}} | none | {{-0.375}}
+cells: 2 | {{11.0}} | 12.0 | {{-0.75}}
+cells: 3 | {{9.5}} | 9.0 | {{0.5}}
+cells: $\partial\Phi/\partial q$ | | | {{-0.625}}
+check: (lambda w: (lambda l3, l2: [0.25 * l2, w[1], 0.5 * l2, w[2], l2, w[3], l3, 0.5 * l2 + l2 + l3])(w[3] - 9, 0.5 * (w[3] - 9) + w[2] - 12))([20.0, 14.0, 11.0, 9.5])
+hint: Forward: $w_1 = 0.5 \times 20 + 4$. Backward: $\lambda_2 = 0.5\,\lambda_3 + (w_2 - 12)$.
+hint: $q$ enters each of the three steps with the factor 1, so its derivative is $\lambda_1 + \lambda_2 + \lambda_3$.
+solution: Forward: 14.0, 11.0 and 9.5 mm. Backward: $\lambda_3 = 0.5$, $\lambda_2 = 0.25 - 1.0 = -0.75$, $\lambda_1 = -0.375$ and $\lambda_0 = -0.1875$. The derivative for $q$ is $-0.375 - 0.75 + 0.5 = -0.625$. The two measurements pull in opposite directions: day 2 asks for more water, day 3 for less. The first is stronger, so $\Phi$ falls when $q$ rises a little. The measurement of day 3 cannot influence the derivative for $w_2$ without passing through $a$, which halves it. That is why old states are poorly known in a system that forgets.
+
+@practice code
+prompt: Water leaves an invented lake over a sill: from day to day $h_{n+1} = h_n + q_n - k\,h_n^{1.5}$. Every daily inflow $q_n$ is an unknown, and so are $k$ and $h_0$. Write `gradient(h0, k, inflows, observed)`. `observed[n]` is the level measured after step $n$, that is $h_{n+1}$, or `None`. With $\Phi = \tfrac12\sum (h_{n+1} - \text{observed}_n)^2$ over the measured days return the tuple `(phi, d_h0, d_k, d_inflows)`: the cost, its derivatives with respect to `h0` and `k`, and the list of its derivatives with respect to the inflows. Use one forward run that stores all $h_n$ and one sweep backward.
+starter:
+```python
+def gradient(h0, k, inflows, observed):
+    pass
+```
+tests:
+```python
+phi, d_h0, d_k, d_inflows = gradient(4.0, 0.1, [0.5, 0.2, 0.9], [None, 3.5, 4.0])
+assert abs(phi - 0.1642635) < 1e-6 and abs(d_h0 + 0.3306323) < 1e-6
+assert abs(d_k - 11.2418929) < 1e-5
+assert all(abs(a - b) < 1e-6 for a, b in zip(d_inflows, [-0.4723319, -0.6638823, -0.4810036]))
+early = gradient(1.0, 0.2, [0.0, 0.0], [0.7, None])                   # nothing measured at the end
+assert abs(early[0] - 0.005) < 1e-9 and abs(early[1] - 0.07) < 1e-9 and abs(early[2] + 0.1) < 1e-9
+assert abs(early[3][0] - 0.1) < 1e-9 and early[3][1] == 0
+assert abs(gradient(1.0, 0.2, [0.1], [0.0])[0] - 0.405) < 1e-9           # a level of zero is a datum
+flows = [0.3 + 0.1 * (n % 4) for n in range(30)]
+seen = [2.0 + 0.05 * n if n % 3 else None for n in range(30)]
+base, bumped = gradient(3.0, 0.12, flows, seen), flows[:]
+bumped[7] += 1e-5
+rise = (gradient(3.0, 0.12, bumped, seen)[0] - base[0]) / 1e-5
+assert len(base[3]) == 30 and abs(rise - base[3][7]) < 1e-3 * (1 + abs(rise))
+```
+model:
+```python
+def gradient(h0, k, inflows, observed):
+    """Cost and its derivatives for a lake with a sill, by the adjoint method."""
+    levels = [h0]
+    for q in inflows:
+        levels.append(levels[-1] + q - k * levels[-1] ** 1.5)
+    phi, push, d_k, d_inflows = 0.0, 0.0, 0.0, [0.0] * len(inflows)
+    for n in reversed(range(len(inflows))):
+        if observed[n] is not None:
+            residual = levels[n + 1] - observed[n]
+            phi += residual ** 2 / 2
+            push += residual
+        d_inflows[n] = push
+        d_k -= push * levels[n] ** 1.5
+        push *= 1 - 1.5 * k * levels[n] ** 0.5
+    return phi, push, d_k, d_inflows
+```
+hint: Let one variable carry $\lambda_{n+1}$ through the backward loop. Add the residual of $h_{n+1}$ first, if there is one, and use it for the derivatives of step $n$.
+hint: Then turn it into $\lambda_n$: multiply by $\partial h_{n+1}/\partial h_n = 1 - 1.5\,k\,h_n^{0.5}$.
+solution: The step is $f(h, q, k) = h + q - kh^{1.5}$ with the derivatives $1 - 1.5\,k\,h^{0.5}$, 1 and $-h^{1.5}$. The backward loop uses the stored levels, and at its end the variable holds $\lambda_0$, the derivative for $h_0$. In the last test 32 derivatives come from one forward and one backward run. Finite differences would need 33 forward runs, and for a year of hourly inflows nearly nine thousand. They are still the right tool for checking a single entry. Inflows after the last measurement have a derivative of zero: no data depend on them.
+
+@practice hotspot
+prompt: The wave of an explosion crosses an invented bay of 3 km. The curve shows the misfit between the recorded wave and the wave computed for each assumed speed. The true speed is 2.5 km/s, at the deepest point of the curve. A search always walks downhill from its starting speed until it can go no lower. Five starting speeds are marked by triangles under the curve: start 1 at 2.10, 2 at 2.35, 3 at 2.60, 4 at 2.80 and 5 at 3.15 km/s. Click the start from which the search finds the true speed.
+drawing:
+```drawing
+size 400 268
+title Misfit of the computed wave against the assumed speed (invented)
+axes 54 12 332 204 1.9 3.4 -0.45 2 xlabel="Assumed speed (km/s)" ylabel="Misfit"
+curve @1.9,0.843 @1.92,0.849 @1.94,0.971 @1.96,1.152 @1.98,1.279 @2,1.257 @2.02,1.069 @2.04,0.799 @2.06,0.589 @2.08,0.562 @2.1,0.757 @2.12,1.101 @2.14,1.446 @2.16,1.633 @2.18,1.566 @2.2,1.258 @2.22,0.818 @2.24,0.412 @2.26,0.193 @2.28,0.246 @2.3,0.558 @2.32,1.029 @2.34,1.509 @2.36,1.849 @2.38,1.95 @2.4,1.784 @2.42,1.403 @2.44,0.914 @2.46,0.446 @2.48,0.117 @2.5,0 @2.52,0.113 @2.54,0.421 @2.56,0.845 @2.58,1.29 @2.6,1.663 @2.62,1.894 @2.64,1.948 @2.66,1.827 @2.68,1.565 @2.7,1.219 @2.72,0.853 @2.74,0.531 @2.76,0.299 @2.78,0.188 @2.8,0.203 @2.82,0.332 @2.84,0.546 @2.86,0.807 @2.88,1.076 @2.9,1.317 @2.92,1.501 @2.94,1.611 @2.96,1.641 @2.98,1.595 @3,1.486 @3.02,1.332 @3.04,1.155 @3.06,0.977 @3.08,0.815 @3.1,0.684 @3.12,0.595 @3.14,0.551 @3.16,0.551 @3.18,0.592 @3.2,0.664 @3.22,0.758 @3.24,0.865 @3.26,0.972 @3.28,1.073 @3.3,1.159 @3.32,1.225 @3.34,1.269 @3.36,1.289 @3.38,1.288 @3.4,1.267 weight=3 tone=blue
+zone start-1 @2.04,-0.42 @2.16,-0.04
+mark @2.1,-0.13 triangle size=12
+text @2.1,-0.31 "1" anchor=middle size=13
+zone start-2 @2.29,-0.42 @2.41,-0.04
+mark @2.35,-0.13 triangle size=12
+text @2.35,-0.31 "2" anchor=middle size=13
+zone start-3 @2.54,-0.42 @2.66,-0.04
+mark @2.6,-0.13 triangle size=12
+text @2.6,-0.31 "3" anchor=middle size=13
+zone start-4 @2.74,-0.42 @2.85,-0.04
+mark @2.8,-0.13 triangle size=12
+text @2.8,-0.31 "4" anchor=middle size=13
+zone start-5 @3.09,-0.42 @3.21,-0.04
+mark @3.15,-0.13 triangle size=12
+text @3.15,-0.31 "5" anchor=middle size=13
+```
+answer: start-3
+hint: Go straight up from each triangle to the curve. To which side does the curve fall there?
+solution: From 2.60 km/s the curve falls to the left all the way to the lowest point at 2.5. The start at 2.35 is not much farther away, but it lies just beyond the crest at about 2.38, so the search slides to the left into the valley at 2.26 and stays there. Starts 1, 4 and 5 lie in valleys of their own. The valleys are one period of the wave apart: at each of them the computed wave fits the record shifted by one or two whole swings. At the bottom of a wrong valley the gradient is zero, and the search reports success. A longer wave has fewer and wider valleys, so inversions begin with the longest waves in the data.
+
+@practice self
+prompt: Six geophones stand within an area 1 km across at the western end of an invented glacier. A program with a fixed ice speed locates a jolt 5.2 km to the east and reports ±90 m across the line of sight and ±1,900 m along it, from the last Gauss–Newton step. From another start the program ends at 3.9 km with nearly the same misfit. In about seven sentences explain why the direction is well known and the distance is not, whether the two errors can be taken at face value, and what you would do to get a better distance or an honest error.
+hint: How does the shape of the wave front that crosses the network change between a source at 4 km and one at 5 km?
+hint: What does the error ellipse assume about the misfit around the solution?
+solution: From a source several kilometers away the wave crosses the small network almost as a straight front. The differences between the arrival times give the direction of that front well. The distance shows only in the slight curvature of the front. Between a source at 4 km and one at 5 km that curvature changes the times by only about two milliseconds, no more than their errors. The misfit is therefore a long, flat valley pointing away from the network, and two starts end at different places in it. The ±1,900 m comes from a parabola fitted at one point of this valley, but the true valley is lopsided: far distances fit nearly as well as 5 km, near ones do not. So the distance error should not be given as a symmetric number, and it also ignores that the fixed ice speed may be wrong. I would sample the posterior and report an interval for the distance, for example from 3 to 12 km, together with the well-known direction. For a better distance one needs other data: the delay between the P and S waves at each geophone, or a second group of geophones farther east.
+rubric: Explains direction by differences of arrival times and distance by the weak curvature of the front.
+rubric: Says that the error ellipse assumes a nearly parabolic misfit, which fails for a source outside the network.
+rubric: Mentions the two starts, or the fixed speed, as a reason to doubt the stated errors.
+rubric: Proposes sampling or an interval, and new data that measure distance.
+
+@quiz code
+prompt: Write `marquardt(predict, jacobian, m, d, passes)`, a careful search for any small problem. `predict(m)` returns the list of predicted data and `jacobian(m)` the list of rows of $\mathbf{J}$. Begin with $\lambda = 1$. In each pass solve $(\mathbf{J}^\mathsf{T}\mathbf{J} + \lambda\mathbf{I})\,\boldsymbol\delta = \mathbf{J}^\mathsf{T}\mathbf{r}$ with `earth.least_squares(J, r, damping=math.sqrt(lam))`. If $\mathbf{m} + \boldsymbol\delta$ has a smaller sum of squared residuals than $\mathbf{m}$, move there and divide $\lambda$ by 10. If not, stay and multiply $\lambda$ by 10. Return $\mathbf{m}$ after `passes` passes, and leave the list you were given unchanged.
+starter:
+```python
+import math
+import earth
+
+
+def marquardt(predict, jacobian, m, d, passes):
+    pass
+```
+tests:
+```python
+import math
+def dye(m):
+    return [100 * math.exp(-m[0] * 2), 100 * math.exp(-m[0] * 5)]
+def slope(m):
+    return [[-200 * math.exp(-m[0] * 2)], [-500 * math.exp(-m[0] * 5)]]
+start = [1.5]
+assert abs(marquardt(dye, slope, start, [55, 24], 30)[0] - 0.2918176) < 1e-5 and start == [1.5]
+far = [1.0, 2.5, 4.0, 6.0, 8.0, 11.0]
+def lift(m):
+    return [238.7 * m[1] * m[0] / (r * r + m[0] ** 2) ** 1.5 for r in far]
+def table(m):
+    return [[238.7 * m[1] * (r * r - 2 * m[0] ** 2) / (r * r + m[0] ** 2) ** 2.5,
+             238.7 * m[0] / (r * r + m[0] ** 2) ** 1.5] for r in far]
+found = marquardt(lift, table, [14.0, 50.0], lift([5.0, 7.0]), 40)
+assert abs(found[0] - 5) < 1e-5 and abs(found[1] - 7) < 1e-5
+def plain(m):
+    return [m[0], 10 * m[1]]
+once = marquardt(plain, lambda m: [[1, 0], [0, 10]], [0.0, 0.0], [3.0, 50.0], 1)
+assert abs(once[0] - 1.5) < 1e-9 and abs(once[1] - 500 / 101) < 1e-9
+twice = marquardt(plain, lambda m: [[1, 0], [0, 10]], [0.0, 0.0], [3.0, 50.0], 2)
+assert abs(twice[0] - 2.8636364) < 1e-6 and abs(twice[1] - 4.9999505) < 1e-6
+assert marquardt(dye, slope, [1.5], [55, 24], 3) == [1.5]                    # three refused steps
+assert abs(marquardt(dye, slope, [1.5], [55, 24], 4)[0] - 1.04085) < 1e-4
+def miss(m):
+    return sum((a - b) ** 2 for a, b in zip([55, 24], dye(m)))
+assert all(miss(marquardt(dye, slope, [1.5], [55, 24], n)) <= miss([1.5]) for n in (0, 1, 2, 3, 5))
+```
+model:
+```python
+import math
+import earth
+
+
+def marquardt(predict, jacobian, m, d, passes):
+    """Levenberg-Marquardt search that never accepts a worse fit."""
+    def residuals(model):
+        return [a - b for a, b in zip(d, predict(model))]
+
+    m, r, lam = list(m), residuals(m), 1.0
+    best = sum(v * v for v in r)
+    for _ in range(passes):
+        step = earth.least_squares(jacobian(m), r, damping=math.sqrt(lam))
+        trial = [a + b for a, b in zip(m, step)]
+        new_r = residuals(trial)
+        size = sum(v * v for v in new_r)
+        if size < best:
+            m, r, best, lam = trial, new_r, size, lam / 10
+        else:
+            lam *= 10
+    return m
+```
+hint: Keep the residuals and their sum of squares for the present model. Replace them only when a step is accepted.
+hint: After a refused step the model stays, so only $\lambda$ changes, and the next step is shorter.
+solution: The damping makes a step shorter and turns it toward the direction of steepest descent. From $k = 1.5$ the first three tries overshoot and are refused, the fourth, with $\lambda = 1000$, is accepted, and later $\lambda$ falls and the method becomes Gauss–Newton, which ends the search quickly. The third test shows one damped step on a linear problem: 1.5 instead of 3, and 4.95 instead of 5, because damping holds back the unknown that the data feel weakly. A search of this kind cannot get worse, but it can still end in a local minimum. In practice $\lambda$ often multiplies the diagonal of $\mathbf{J}^\mathsf{T}\mathbf{J}$ instead of the unit matrix, so that the units of the unknowns do not matter.
+
+@quiz mc
+prompt: Six microphones along a straight road locate the bursts of an invented geyser field by arrival times. A search that starts north of the road ends 310 m north of it with a misfit of 2 ms. A search that starts south of the road ends 310 m south of it with the same misfit. What follows?
+choice*: Both places fit equally well, and one microphone off the road would decide between them
+choice: The second search is stuck in a local minimum, because only one of the two can be a true minimum
+choice: The step was too long in one of the searches, and a line search would bring both to one place
+choice: The geyser lies on the road, halfway between the two places that the searches have found
+hint: How far is each of the two places from every microphone?
+solution: The two places are mirror images in the line of the road, so each microphone is equally far from both. All predicted times agree, and no search and no better clock can separate them: the ambiguity is in the geometry, as in a null space. Both are true minima of the same depth. Halfway between them, on the road, the times would not fit at all. A microphone away from the road breaks the symmetry. So would any knowledge that the geysers are all on one side, which would enter as a prior.
+
+@quiz matrix
+prompt: Choose the approach that suits each problem best.
+column: One linear solve
+column: Gauss–Newton from several starts
+column: Gradient from an adjoint
+column: Sampling
+row: Three unknowns, a model that runs in a millisecond, and a posterior expected to be bent with two peaks => Sampling
+row: Emissions of five known sources from 40 readings, with a fixed wind => One linear solve
+row: The friction at 200,000 points under an ice sheet, from its surface speed => Gradient from an adjoint
+row: Place, depth and time of a blast inside a network, from 25 arrival times => Gauss–Newton from several starts
+row: Heat exchange at every hour of a year, 8,760 unknowns, from ten measured temperatures of a lake => Gradient from an adjoint
+hint: Ask three questions: Is the forward model linear? How many unknowns are there? Is the shape of the posterior wanted, or its peak?
+solution: Emissions enter the readings linearly when the wind is given, so one solve is exact. A blast inside a network has few unknowns and a nearly straight forward model close to the solution, which suits Gauss–Newton, and several starts guard against a wrong valley. With 200,000 or 8,760 unknowns the Jacobian would cost that many runs, while the adjoint gives the gradient for the price of about two. (Both of these problems also need a penalty or a prior.) Three unknowns with a fast model leave room for a million runs, and only sampling shows two peaks and a bent ridge.

@@ -132,7 +132,7 @@ Twenty-three measured records are built into the page, the same data in drawings
 | `sea_ice_south` | Antarctic sea ice extent | year, minimum, maximum | 1979–2026 | same |
 | `snow` | Northern snow cover | year, january, june | 1967–2026 | Rutgers Global Snow Lab |
 | `glaciers` | Reference glacier mass balance | year, balance, cumulative | 1956–2025 | World Glacier Monitoring Service |
-| `enso` | Oceanic Niño Index | year, month, oni | 1950–Mar 2022 | NOAA Climate Prediction Center |
+| `enso` | Oceanic Niño Index (the traditional index; since February 2026 NOAA's official count uses the Relative Oceanic Niño Index, which takes off the departure of the tropical ocean as a whole) | year, month, oni | 1950–Mar 2022 | NOAA Climate Prediction Center |
 | `hurricanes` | Atlantic hurricane seasons | year, named, hurricanes, major, ace | 1851–2025 | NOAA National Hurricane Center, HURDAT2 |
 | `quakes` | Earthquakes of M 6.5 and more | date, lat, lon, depth, magnitude | 2000–Dec 18, 2026 | U.S. Geological Survey |
 | `quakes_per_year` | Counts by magnitude | year, m6, m7, m8 | 1900–2025 | USGS and ISC-GEM |

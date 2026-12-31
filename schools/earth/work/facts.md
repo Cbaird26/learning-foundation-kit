@@ -133,6 +133,10 @@ a fact that is not here looks it up, names the source and its year in the text, 
 | Land outlines | Natural Earth | public domain | github.com/nvkelso/natural-earth-vector |
 | Plate boundaries | Bird (2003), PB2002; Ahlenius, Nordpil | Open Data Commons Attribution | github.com/fraxen/tectonicplates |
 
+El Niño, seen December 30, 2026: since February 1, 2026 NOAA's official monitoring uses the Relative Oceanic Niño Index (Public
+Information Statement 26-05); the traditional index is still updated. The World Meteorological Organization's update of December 3, 2026
+called the 2026–27 El Niño the strongest since its records began in 1950; by the relative index NOAA's autumn values were not the highest.
+
 Different base periods: never subtract a GISTEMP anomaly from a HadCRUT5 one, and never call either "above pre-industrial"
 without converting it. Detection improves with time: hurricane counts before 1966 and magnitude-6 earthquake counts
 before the 1970s are too low, so a rising count there is not a rising number of events.

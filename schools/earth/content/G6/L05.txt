@@ -1,0 +1,565 @@
+@lesson
+title: Monte Carlo sampling
+summary: Draw models at random in proportion to their probability, so that a curved, lopsided or many-sided posterior can be described by counting.
+objective: Explain why a grid fails with many unknowns, and how the Metropolis rule visits models in proportion to their probability.
+objective: Write a sampler for a nonlinear geophysical model with limits on its unknowns, and read means, intervals and trade-offs from the chain.
+objective: Judge a chain by its burn-in, its acceptance rate, its effective sample size and the agreement of several chains.
+objective: Reweight samples when an assumption changes, and say when that fails.
+reading: Data Assimilation Fundamentals, by Evensen, Vossepoel and van Leeuwen (2022, open access): the chapter on fully nonlinear data assimilation, for posteriors described by samples and weights. Then the NIST/SEMATECH e-Handbook of Statistical Methods (free): the pages on Bayesian methods.
+
+@article
+Six benchmarks on an invented volcano have risen by 63, 51, 29, 20, 16 and 8 mm in a year, each give or take 7 mm. They stand 1 to 11 km from the summit. If magma fills a small chamber at the depth $D$, and $\Delta V$ is the volume that has come in, the ground at the distance $r$ rises by
+
+$$u(r) = \frac{(1-\nu)\,\Delta V}{\pi}\,\frac{D}{(r^2 + D^2)^{3/2}}$$
+
+(Kiyoo Mogi, 1958), with Poisson's ratio $\nu = 0.25$. How deep is the chamber, and how much has come in? The depth enters nonlinearly. A deeper chamber with more magma lifts the ground much like a shallow one with less, so the posterior will be long and bent, and no longer Gaussian. A mean and a covariance matrix would misdescribe it.
+
+### Count instead of integrate
+
+For two unknowns, compute the posterior on a grid and add up. With 100 values for each unknown that is 10,000 runs of the forward model. With ten unknowns it is $10^{20}$, and nearly all of them would be spent where the probability is practically zero.
+
+The way out is to draw models at random so that each region is visited as often as its probability demands. A probability is then a share of the visits, a mean is an average, and a 95% **credible interval** runs from the 2.5th to the 97.5th percentile. In 1953 Nicholas Metropolis and four coworkers found a rule for this, today called the **Metropolis algorithm**:
+
+1. From the present model $\mathbf{m}$ take a random step to a proposal $\mathbf{m}'$. Steps to and fro must be equally likely.
+2. Compare the posterior probabilities. If $p(\mathbf{m}') \ge p(\mathbf{m})$, go there. If not, go there with the chance $p(\mathbf{m}')/p(\mathbf{m})$.
+3. Write down where you are, **also when you have stayed**, and start again.
+
+Each model depends only on the one before it, which makes the record a **Markov chain**, and the whole family of methods is called **Markov chain Monte Carlo** (MCMC). Only the ratio of two probabilities is needed, so the constant in Bayes's rule, which would take an integral, never has to be known.
+
+Why does it work? Take two models A and B with $p_A > p_B$, and imagine very many chains, spread in proportion to $p$. In one step a number proportional to $p_A \times p_B/p_A = p_B$ goes from A to B, and one proportional to $p_B \times 1$ goes from B to A. The two flows are equal for every pair. This **detailed balance** means that once the chains are spread as $p$, they stay so. From other starts they drift toward it.
+
+```python
+import math
+import random
+import earth
+
+distance = [1.0, 2.5, 4.0, 6.0, 8.0, 11.0]              # km from the summit
+uplift, error = [63, 51, 29, 20, 16, 8], 7.0            # mm
+
+def log_posterior(depth, volume):
+    """Log of prior times likelihood: depth in km, volume in million cubic meters."""
+    if not (1 < depth < 15 and 0 < volume < 60):
+        return -math.inf
+    model = [238.7 * volume * depth / (r * r + depth * depth) ** 1.5 for r in distance]
+    return -0.5 * sum(((u - m) / error) ** 2 for u, m in zip(uplift, model))
+
+rng = random.Random(1)
+here = (12.0, 5.0)
+value, chain, accepted = log_posterior(*here), [], 0
+for _ in range(6000):
+    there = (here[0] + rng.gauss(0, 1.0), here[1] + rng.gauss(0, 2.5))
+    proposed = log_posterior(*there)
+    if proposed > value or rng.random() < math.exp(proposed - value):
+        here, value, accepted = there, proposed, accepted + 1
+    chain.append(here)                                  # the old state counts again
+
+kept = chain[1000:]
+print('accepted', round(accepted / len(chain), 2))
+for name, values in (('depth', [d for d, v in kept]), ('volume', [v for d, v in kept])):
+    low, middle, high = [earth.percentile(values, p) for p in (2.5, 50, 97.5)]
+    print(f'{name}: {middle:.1f} ({low:.1f} to {high:.1f})')
+```
+
+The logarithms keep tiny probabilities from becoming zero, and 238.7 collects the constants and units. The prior is flat between limits. The program accepts 23% of its proposals and finds a depth of 5.8 km (4.2 to 8.6) and a volume of 9.0 million m³ (5.1 to 15.7).
+
+```drawing
+size 400 268
+title Samples of the posterior (blue) and the first steps of the chain (gray line) from its start (triangle). The cross is the truth.
+axes 54 12 332 204 2 15 0 26 xlabel="Depth of the chamber (km)" ylabel="Volume (million m³)"
+pline @12,5 @13.29,8.62 @11.91,9.76 @12.23,15.73 @12.43,15.37 @10.15,13.85 @9.63,15.03 @9.42,15.32 @9.61,17.96 @8.88,18.01 @8.47,16.14 @8.03,13.99 @7.04,13.66 @7.33,13.8 @6.35,11.39 @6.51,11.61 @7.59,13.84 @7.67,13.37 @8.64,16.54 @8.4,15.9 @8.4,16.23 @7.84,15.57 @8.03,13.34 weight=1 tone=gray
+mark @4.73,6.33 dot size=6 tone=blue
+mark @5.75,7.94 dot size=6 tone=blue
+mark @6.01,10.57 dot size=6 tone=blue
+mark @6.05,10.86 dot size=6 tone=blue
+mark @6.38,9.57 dot size=6 tone=blue
+mark @5.44,9.25 dot size=6 tone=blue
+mark @7.08,12.18 dot size=6 tone=blue
+mark @4.59,5.84 dot size=6 tone=blue
+mark @5.7,8.12 dot size=6 tone=blue
+mark @5.58,8.86 dot size=6 tone=blue
+mark @4.58,5.24 dot size=6 tone=blue
+mark @6.33,9.72 dot size=6 tone=blue
+mark @8.66,15.47 dot size=6 tone=blue
+mark @5.86,9.26 dot size=6 tone=blue
+mark @4.82,7.43 dot size=6 tone=blue
+mark @7.01,11.9 dot size=6 tone=blue
+mark @6.37,9.32 dot size=6 tone=blue
+mark @6.39,10.14 dot size=6 tone=blue
+mark @3.8,4.62 dot size=6 tone=blue
+mark @4.74,6.53 dot size=6 tone=blue
+mark @6.39,11.52 dot size=6 tone=blue
+mark @6.28,10.07 dot size=6 tone=blue
+mark @6.42,10.42 dot size=6 tone=blue
+mark @4.65,6.24 dot size=6 tone=blue
+mark @6.2,9.92 dot size=6 tone=blue
+mark @5.44,8.54 dot size=6 tone=blue
+mark @5.93,9.75 dot size=6 tone=blue
+mark @5.7,6.48 dot size=6 tone=blue
+mark @6.69,10.97 dot size=6 tone=blue
+mark @6.5,10.35 dot size=6 tone=blue
+mark @4.9,7.5 dot size=6 tone=blue
+mark @5.17,8.02 dot size=6 tone=blue
+mark @5.67,7.92 dot size=6 tone=blue
+mark @7.05,12.54 dot size=6 tone=blue
+mark @4.91,7.08 dot size=6 tone=blue
+mark @6.01,10.16 dot size=6 tone=blue
+mark @5.57,8.29 dot size=6 tone=blue
+mark @7.47,14.98 dot size=6 tone=blue
+mark @6.81,11.64 dot size=6 tone=blue
+mark @6.27,10.1 dot size=6 tone=blue
+mark @6.35,9.16 dot size=6 tone=blue
+mark @5.32,6.55 dot size=6 tone=blue
+mark @4.59,5.99 dot size=6 tone=blue
+mark @4.64,6.74 dot size=6 tone=blue
+mark @5.52,8.46 dot size=6 tone=blue
+mark @7.32,12.48 dot size=6 tone=blue
+mark @4.41,6.27 dot size=6 tone=blue
+mark @4.3,5.76 dot size=6 tone=blue
+mark @6.95,11.68 dot size=6 tone=blue
+mark @9.04,16.94 dot size=6 tone=blue
+mark @9.17,19.03 dot size=6 tone=blue
+mark @5.72,8.87 dot size=6 tone=blue
+mark @4.84,7.56 dot size=6 tone=blue
+mark @5.71,8.02 dot size=6 tone=blue
+mark @5.92,8.98 dot size=6 tone=blue
+mark @5.4,7.44 dot size=6 tone=blue
+mark @6.4,8.65 dot size=6 tone=blue
+mark @6.88,10.42 dot size=6 tone=blue
+mark @5.62,8.32 dot size=6 tone=blue
+mark @6.59,10.36 dot size=6 tone=blue
+mark @5.13,7 dot size=6 tone=blue
+mark @5.27,7.64 dot size=6 tone=blue
+mark @5.33,8.43 dot size=6 tone=blue
+mark @5.53,8.24 dot size=6 tone=blue
+mark @5.89,8.91 dot size=6 tone=blue
+mark @7.35,13.58 dot size=6 tone=blue
+mark @5.51,7.77 dot size=6 tone=blue
+mark @5.62,8.76 dot size=6 tone=blue
+mark @5.23,7.91 dot size=6 tone=blue
+mark @9.04,18.36 dot size=6 tone=blue
+mark @6.11,9.83 dot size=6 tone=blue
+mark @4.64,6.43 dot size=6 tone=blue
+mark @6.11,9.99 dot size=6 tone=blue
+mark @7.19,12.57 dot size=6 tone=blue
+mark @5.52,8.71 dot size=6 tone=blue
+mark @4.69,6.87 dot size=6 tone=blue
+mark @4.42,6.15 dot size=6 tone=blue
+mark @3.71,4.41 dot size=6 tone=blue
+mark @4.74,6.22 dot size=6 tone=blue
+mark @6.86,11.59 dot size=6 tone=blue
+mark @5.95,9.99 dot size=6 tone=blue
+mark @7.45,12.65 dot size=6 tone=blue
+mark @5.45,8.93 dot size=6 tone=blue
+mark @5.03,7.53 dot size=6 tone=blue
+mark @4.63,6.72 dot size=6 tone=blue
+mark @5.01,6.39 dot size=6 tone=blue
+mark @6.56,9.16 dot size=6 tone=blue
+mark @5.41,7.9 dot size=6 tone=blue
+mark @5.5,8.44 dot size=6 tone=blue
+mark @5.64,7.36 dot size=6 tone=blue
+mark @6.07,10.13 dot size=6 tone=blue
+mark @5.38,8.34 dot size=6 tone=blue
+mark @6.18,10.24 dot size=6 tone=blue
+mark @7.7,14.51 dot size=6 tone=blue
+mark @6.25,10.69 dot size=6 tone=blue
+mark @5.59,8.53 dot size=6 tone=blue
+mark @6.08,8.74 dot size=6 tone=blue
+mark @6.26,12.07 dot size=6 tone=blue
+mark @6.27,10.15 dot size=6 tone=blue
+mark @8.63,14.2 dot size=6 tone=blue
+mark @6.18,10.33 dot size=6 tone=blue
+mark @5.24,7.19 dot size=6 tone=blue
+mark @4.97,7.55 dot size=6 tone=blue
+mark @6.26,10.75 dot size=6 tone=blue
+mark @4.63,6.99 dot size=6 tone=blue
+mark @5.52,9.39 dot size=6 tone=blue
+mark @6.36,10.89 dot size=6 tone=blue
+mark @6.76,10.24 dot size=6 tone=blue
+mark @5.07,7.79 dot size=6 tone=blue
+mark @6.96,11.24 dot size=6 tone=blue
+mark @5.36,7.76 dot size=6 tone=blue
+mark @5.77,9.29 dot size=6 tone=blue
+mark @5.74,7.92 dot size=6 tone=blue
+mark @5.9,8.85 dot size=6 tone=blue
+mark @4.74,6.28 dot size=6 tone=blue
+mark @6.1,10.9 dot size=6 tone=blue
+mark @6.28,10.65 dot size=6 tone=blue
+mark @5.27,6.9 dot size=6 tone=blue
+mark @7.15,13.65 dot size=6 tone=blue
+mark @6.23,9.41 dot size=6 tone=blue
+mark @5.97,8.66 dot size=6 tone=blue
+mark @5.81,8.21 dot size=6 tone=blue
+mark @4.99,6.43 dot size=6 tone=blue
+mark @5.6,8.16 dot size=6 tone=blue
+mark @5.58,6.86 dot size=6 tone=blue
+mark @5.02,7.06 dot size=6 tone=blue
+mark @6.87,12.59 dot size=6 tone=blue
+mark @5.23,7.85 dot size=6 tone=blue
+mark @6.95,10.9 dot size=6 tone=blue
+mark @6.41,11.46 dot size=6 tone=blue
+mark @7.38,12.03 dot size=6 tone=blue
+mark @8.7,15.46 dot size=6 tone=blue
+mark @12,5 triangle size=13 tone=red
+mark @5,7 cross size=17 tone=red
+```
+
+The cloud leans steeply: depth and volume trade against each other. It is bent, and its upper end is thin and long, so the most probable model does not lie in its middle. The truth of these synthetic data, 5 km and 7 million m³, lies well inside.
+
+### Is the chain ready?
+
+- **Burn-in.** The first steps lead from an arbitrary start to the cloud. Throw them away.
+- **Acceptance.** With tiny steps nearly all proposals are accepted and the chain creeps. With huge ones nearly all are refused and it stands still. Rates from about 20 to 50% are a good sign.
+- **Effective size.** Neighbors in a chain are alike. If the correlation between them is $r$ and falls off as $r^k$, then $n$ states are worth $n(1-r)/(1+r)$ independent ones. The volcano's 5,000, with $r = 0.95$, are worth about 130, and with another seed the ends of the depth interval move by some tenths of a kilometer.
+- **Several chains.** Start four from far-apart places. If they disagree, none of them is ready. The usual measure is $\hat R$, which compares the spread between chains with the spread inside them (Gelman and Rubin, 1992). It should be below about 1.01.
+
+No test can prove that a chain has found every peak. A chain that has never seen the second peak looks perfectly healthy.
+
+### Relatives
+
+If the chance of proposing a step differs from that of its reverse, the ratio needs a correction (**Metropolis–Hastings**). The **Gibbs sampler** redraws one unknown at a time from its exact distribution with all others held fixed. It suits hierarchical models, whose hyperparameters often allow that. **Hamiltonian** Monte Carlo uses the gradient of $\ln p$ (next week) to take long steps that are still accepted. In **parallel tempering** some chains see a flattened posterior and carry the others across valleys. **Importance sampling** draws from an easier distribution $q$ and gives every draw the weight $p/q$. It needs no chain, and it fails when a few draws get nearly all the weight.
+
+### Limits
+
+Every step runs the forward model. If one run takes an hour, 100,000 steps take eleven years, which is one reason for the emulators of week 12. With hundreds of unknowns a random walk hardly moves, and gradients become indispensable. And a sampler describes the posterior of your assumptions with great fidelity, also when they are wrong.
+
+@example
+title: To go or to stay
+problem: A chain stands at a model with $\Phi = -2\ln p = 9.4$, apart from a constant. Three proposals have $\Phi = 8.0$, 11.0 and 19.4. What happens to each?
+step: The first is more probable. The chain goes there without asking for a random number.
+step: For the second, $p'/p = e^{-(11.0 - 9.4)/2} = e^{-0.8} = 0.45$. Draw a number between 0 and 1. If it is below 0.45, go. Otherwise stay, and write the old model down once more.
+step: For the third the ratio is $e^{-5} = 0.0067$. One such proposal in 150 is accepted. That is how the chain gets to the thin edges of the cloud, and also how it can leave a small side peak.
+step: Suppose that somebody forgets the factor $\tfrac12$. The second chance becomes $e^{-1.6} = 0.20$. The chain then samples $p^2$ instead of $p$, and all its intervals come out too narrow by $\sqrt2$.
+answer: Go; go with the chance 0.45; go with the chance 0.007.
+
+@example
+title: From a chain to a statement
+problem: After burn-in the chain of the article holds 5,000 states. In 629 of them the chamber is deeper than 7 km. Neighboring depths have the correlation $r = 0.95$. What is the probability that the chamber is deeper than 7 km, and how well does the chain know it?
+step: The probability is the share of visits: $629/5000 = 12.6\%$.
+step: The effective size is $5000 \times 0.05/1.95 = 128$ independent draws.
+step: The standard error of a share is $\sqrt{0.126 \times 0.874/128} = 0.029$, or 2.9 percentage points. With 5,000 independent draws it would be 0.5.
+step: Check it. With only two unknowns a fine grid is still affordable, and it gives 16.7%. The chain is off by 1.4 of its standard errors, as may happen.
+step: Keep two uncertainties apart. The 17% is a statement about the volcano. The 2.9 points say how imperfectly this chain has computed it, and a longer chain makes them smaller. To make the first number more certain takes better data.
+answer: About 13%, give or take 3 percentage points from the short chain. The exact value for this posterior is 17%.
+
+@mistakes
+- Writing down only the accepted models. The repeats carry the probability.
+- Taking the start of the chain into the average.
+- Judging a chain by its length. A chain of 100,000 creeping steps may hold ten independent models.
+- Reporting mean and standard deviation of a bent cloud as if it were an ellipse.
+
+@practice num
+prompt: A sampler for the slip on an invented fault stands at a model with $\Phi = 14.2$, where $\Phi = -2\ln p$ apart from a constant. The proposed model has $\Phi = 17.0$, and the step to and fro is equally likely. With what probability does the Metropolis rule accept the proposal? Answer to three decimal places.
+answer: 0.2466
+check: exp(-(17.0 - 14.2) / 2)
+tol: 0.001
+hint: The ratio of the two probabilities is $e^{-(\Phi' - \Phi)/2}$.
+solution: $e^{-(17.0-14.2)/2} = e^{-1.4} = 0.247$. About one such step in four is taken, although it leads to a poorer fit. Without the $\tfrac12$ the answer would be 0.061, and the sampler would describe a posterior that is too narrow. The ratio of the two values of $\Phi$, 0.84, has no meaning here: only their difference counts, which is why the unknown constant in $p$ does no harm.
+
+@practice hotspot
+prompt: Four chains sample the depth of the same invented magma chamber. All start at 9 km, and each panel shows the depth over 400 steps. Chain 1 is at the upper left, chain 2 at the upper right, chain 3 at the lower left and chain 4 at the lower right. They use steps of different size, and chain 4 comes from a second team with a different model. Click the chain whose last 300 steps you would use as they are to describe the posterior of its model.
+drawing:
+```drawing
+size 400 246
+title Depth in km (3 to 10, upward) against step number (0 to 400) in four chains (invented)
+axes 50 14 138 82 0 400 3 10 nogrid ylabel="Depth (km)"
+pline @0,9 @3,8.98 @6,9.07 @9,9.02 @12,8.82 @15,8.78 @18,8.73 @21,8.7 @24,8.77 @27,8.75 @30,8.66 @33,8.67 @36,8.63 @39,8.52 @42,8.44 @45,8.56 @48,8.51 @51,8.59 @54,8.38 @57,8.39 @60,8.43 @63,8.51 @66,8.42 @69,8.24 @72,8.18 @75,8.11 @78,8.05 @81,7.99 @84,8.03 @87,8.05 @90,8.08 @93,8.12 @96,8.05 @99,8.01 @102,8.07 @105,8.02 @108,7.96 @111,7.93 @114,7.87 @117,7.84 @120,7.87 @123,7.88 @126,7.78 @129,7.79 @132,7.74 @135,7.71 @138,7.67 @141,7.51 @144,7.57 @147,7.48 @150,7.39 @153,7.47 @156,7.4 @159,7.39 @162,7.36 @165,7.41 @168,7.44 @171,7.46 @174,7.42 @177,7.4 @180,7.45 @183,7.34 @186,7.28 @189,7.37 @192,7.33 @195,7.29 @198,7.36 @201,7.27 @204,7.31 @207,7.5 @210,7.46 @213,7.36 @216,7.46 @219,7.48 @222,7.51 @225,7.45 @228,7.48 @231,7.36 @234,7.22 @237,7.24 @240,7.18 @243,7.18 @246,7.23 @249,7.19 @252,7.17 @255,7.18 @258,7.19 @261,7.14 @264,6.97 @267,6.95 @270,6.95 @273,6.98 @276,6.99 @279,6.94 @282,7 @285,7.01 @288,7.04 @291,7.09 @294,7.14 @297,7.09 @300,6.97 @303,6.9 @306,6.94 @309,6.98 @312,7.01 @315,6.93 @318,6.81 @321,6.85 @324,6.8 @327,6.86 @330,6.8 @333,6.79 @336,6.82 @339,6.77 @342,6.74 @345,6.73 @348,6.81 @351,6.72 @354,6.53 @357,6.49 @360,6.49 @363,6.37 @366,6.41 @369,6.22 @372,6.21 @375,6.21 @378,6.04 @381,6.18 @384,6.05 @387,6.04 @390,6.05 @393,6 @396,5.89 @399,6.04 weight=1 tone=blue
+zone chain-1 50 14 138 82
+text 182 27 "1" size=14 anchor=end
+axes 248 14 138 82 0 400 3 10 nogrid
+pline @0,9 @3,6.99 @6,6.99 @9,4.96 @12,4.96 @15,5.28 @18,5.28 @21,5.28 @24,5.28 @27,5.28 @30,5.28 @33,4.81 @36,3.91 @39,3.91 @42,4.98 @45,4.98 @48,4.98 @51,4.98 @54,4.98 @57,4.98 @60,4.98 @63,4.98 @66,4.86 @69,4.86 @72,4.86 @75,4.86 @78,4.86 @81,4.86 @84,4.86 @87,4.86 @90,4.86 @93,4.86 @96,4.86 @99,4.86 @102,4.86 @105,4.86 @108,4.86 @111,7.17 @114,4.61 @117,4.61 @120,4.61 @123,4.61 @126,4.61 @129,4.61 @132,4.61 @135,4.94 @138,4.94 @141,4.94 @144,4.94 @147,4.94 @150,4.66 @153,4.66 @156,4.66 @159,4.66 @162,4.66 @165,4.66 @168,4.66 @171,4.66 @174,4.66 @177,4.66 @180,4.66 @183,4.66 @186,4.66 @189,4.66 @192,4.66 @195,4.66 @198,4.66 @201,4.66 @204,4.66 @207,4.66 @210,4.66 @213,4.66 @216,4.66 @219,4.66 @222,4.96 @225,4.96 @228,4.96 @231,4.96 @234,4.96 @237,5.36 @240,5.36 @243,5.36 @246,5.36 @249,5.36 @252,5.36 @255,4.25 @258,4.25 @261,4.25 @264,5.48 @267,5.48 @270,5.48 @273,5.48 @276,5.48 @279,5.48 @282,5.82 @285,5.82 @288,5.82 @291,5.82 @294,5.82 @297,4.16 @300,5.7 @303,5.7 @306,5.7 @309,5.7 @312,5.7 @315,5.7 @318,5.7 @321,5.21 @324,5.28 @327,5.28 @330,5.28 @333,5.28 @336,5.28 @339,5.28 @342,5.28 @345,5.28 @348,4.08 @351,4.08 @354,4.52 @357,4.52 @360,4.52 @363,4.78 @366,4.78 @369,4.78 @372,4.78 @375,4.78 @378,4.78 @381,4.78 @384,4.78 @387,4.78 @390,4.78 @393,4.78 @396,4.78 @399,4.78 weight=1 tone=blue
+zone chain-2 248 14 138 82
+text 380 27 "2" size=14 anchor=end
+axes 50 132 138 82 0 400 3 10 nogrid ylabel="Depth (km)"
+pline @0,7.16 @3,5.42 @6,5.42 @9,4.86 @12,4.57 @15,4.17 @18,5.82 @21,4.3 @24,3.96 @27,6.27 @30,6.27 @33,5.81 @36,4.85 @39,5.56 @42,4.93 @45,4.2 @48,4.9 @51,5.26 @54,5.45 @57,5.8 @60,4.64 @63,4.99 @66,5.35 @69,4.99 @72,4.92 @75,3.89 @78,5.32 @81,5.67 @84,5.67 @87,4.4 @90,4.96 @93,5.24 @96,4.98 @99,4.98 @102,4.98 @105,6.32 @108,4.45 @111,5.5 @114,5.13 @117,5.26 @120,4.54 @123,4.54 @126,4.54 @129,4.54 @132,5.13 @135,5.13 @138,4.94 @141,4.39 @144,6 @147,5.04 @150,5.57 @153,5.98 @156,4.67 @159,4.85 @162,4.85 @165,4.85 @168,4.85 @171,4.85 @174,4.85 @177,4.87 @180,5.07 @183,4.27 @186,4.01 @189,5.21 @192,4.8 @195,4.8 @198,4.35 @201,5.71 @204,5.84 @207,5.2 @210,5.2 @213,4.94 @216,4.75 @219,6 @222,4.12 @225,5.07 @228,4.92 @231,4.92 @234,4.83 @237,4.83 @240,4.46 @243,4.55 @246,5.3 @249,5.88 @252,5.67 @255,4.89 @258,5.42 @261,4.53 @264,4.51 @267,4.51 @270,4.94 @273,4.94 @276,4.73 @279,4.77 @282,4.77 @285,4.46 @288,5.4 @291,5.71 @294,5.52 @297,6.38 @300,6.01 @303,5.48 @306,4.31 @309,5.07 @312,5.07 @315,4.87 @318,5.43 @321,4.4 @324,4.4 @327,4.59 @330,4.59 @333,4.28 @336,4.28 @339,4.7 @342,4.5 @345,5.35 @348,4.15 @351,5.38 @354,5.74 @357,5.74 @360,4.99 @363,5.84 @366,5.34 @369,5.01 @372,4.84 @375,5.4 @378,4.61 @381,5.7 @384,5.59 @387,5.59 @390,5.85 @393,6.13 @396,5.57 @399,4.89 weight=1 tone=blue
+zone chain-3 50 132 138 82
+text 182 145 "3" size=14 anchor=end
+axes 248 132 138 82 0 400 3 10 nogrid
+pline @0,8.06 @3,7.97 @6,7.52 @9,6.19 @12,3.83 @15,3.98 @18,4.1 @21,4.3 @24,4.08 @27,3.82 @30,4.9 @33,4.95 @36,4.32 @39,4.32 @42,4.32 @45,4.32 @48,3.97 @51,3.88 @54,3.97 @57,4.35 @60,4.27 @63,4.27 @66,4.25 @69,6.39 @72,6.77 @75,6.77 @78,6.24 @81,6.24 @84,6.26 @87,6.28 @90,6.31 @93,6.3 @96,4.07 @99,4.07 @102,3.99 @105,4.07 @108,4.07 @111,4.27 @114,4.27 @117,4.27 @120,4.51 @123,4.3 @126,4.39 @129,4.24 @132,4.31 @135,4.09 @138,4.09 @141,4.09 @144,6.41 @147,6.41 @150,6.41 @153,6.91 @156,6.56 @159,4.64 @162,3.53 @165,4.14 @168,6.22 @171,6.72 @174,6.72 @177,6.83 @180,6.78 @183,6.78 @186,6.78 @189,6.77 @192,3.91 @195,4.37 @198,3.97 @201,3.72 @204,4.38 @207,4.41 @210,4.41 @213,4.47 @216,4.36 @219,4.36 @222,4.58 @225,4.39 @228,4.39 @231,4.22 @234,4.18 @237,4.23 @240,4.27 @243,4.18 @246,4.18 @249,6.13 @252,6.98 @255,6.42 @258,6.42 @261,6.63 @264,6.63 @267,6.63 @270,6.74 @273,6.55 @276,6.55 @279,6.64 @282,6.33 @285,6.33 @288,6.42 @291,6.68 @294,6.42 @297,6.48 @300,6.66 @303,6.66 @306,6.54 @309,4.07 @312,4.07 @315,4.41 @318,6.55 @321,6.55 @324,6.73 @327,6.55 @330,7.08 @333,6.14 @336,6.14 @339,6.19 @342,6.07 @345,6.43 @348,6.64 @351,6.64 @354,6.64 @357,6.64 @360,6.39 @363,6.39 @366,6.11 @369,7.07 @372,6.48 @375,6.46 @378,6.99 @381,7.04 @384,6.26 @387,6.86 @390,6.98 @393,6.43 @396,6.25 @399,4.41 weight=1 tone=blue
+zone chain-4 248 132 138 82
+text 380 145 "4" size=14 anchor=end
+```
+answer: chain-3
+hint: Look for a chain that has forgotten where it started and moves through its whole range many times.
+hint: What do long level stretches mean, and what does a steady drift mean?
+solution: Chain 3 falls from 9 km to about 5 km within some twenty steps and then swings through its whole range dozens of times. Its last 300 steps look the same from beginning to end. Chain 1 takes tiny steps and is still sliding down after 400: its average depends on the start. Chain 2 proposes huge steps that are nearly always refused, so it stands still for long stretches and has visited only a few different depths. Chain 4 changes between two levels, near 4 and near 6.5 km, and has done so only a few times. The share of time that it spends at each level is still a matter of luck, and there may be a third level that it has not found.
+
+@practice table
+prompt: Three samplers for the same invented problem each produced 20,000 states. The correlation between neighboring states is $r$ and falls off as $r^k$. For each sampler find the effective sample size $n(1-r)/(1+r)$, and the number of states that would be needed for 1,000 effective ones. Give both to three significant figures.
+header: Sampler | $r$ | Effective size of 20,000 | States for 1,000
+cells: Well-tuned steps | 0.90 | {{1.05e3}} | {{1.90e4}}
+cells: Steps too small | 0.99 | {{1.01e2}} | {{1.99e5}}
+cells: Steps far too small | 0.999 | {{1.00e1}} | {{2.00e6}}
+check: [v for r in (0.90, 0.99, 0.999) for v in (20000 * (1 - r) / (1 + r), 1000 * (1 + r) / (1 - r))]
+tol: 1%
+hint: For $r = 0.99$ the factor $(1-r)/(1+r)$ is $0.01/1.99$.
+solution: The factor is 0.0526, 0.00503 and 0.000500. So 20,000 states are worth 1,050, 101 and 10 independent draws, and 1,000 effective draws need 19,000, 199,000 and 2 million states. The three chains took the same computing time. A few minutes spent on the size of the steps are worth more than a week of running. The third chain is the dangerous one. Its picture shows a full, smooth cloud of 20,000 points, and it knows the mean no better than ten points would.
+
+@practice code
+prompt: Write `r_hat(chains)` that tests whether chains agree. `chains` is a list of lists of numbers, one unknown from chains of equal length. Cut every chain into a first and a last half of $n$ values each (with an odd length, leave out the middle value), and treat the halves as separate chains. Let $W$ be the mean of their sample variances and $B$ the sample variance of their means (both with "number minus one" below the line). Return $\hat R = \sqrt{\left(\tfrac{n-1}{n}W + B\right)/W}$. If $W$ is zero, return `math.inf`.
+starter:
+```python
+import math
+import earth
+
+
+def r_hat(chains):
+    pass
+```
+tests:
+```python
+import math
+import random
+assert abs(r_hat([[1, 2, 3, 4, 5, 6]]) - 2.2730303) < 1e-6           # one chain that drifts
+apart = [[1, 3, 2, 2, 3, 1], [5, 7, 6, 6, 7, 5]]                     # two that disagree
+assert abs(r_hat(apart) - 6 ** 0.5) < 1e-9
+assert abs(r_hat([[10 * v for v in c] for c in apart]) - 6 ** 0.5) < 1e-9    # another unit
+assert abs(r_hat([[1.0, 2.0, 9.0, 2.0, 1.0]]) - 0.5 ** 0.5) < 1e-9   # the 9 is left out
+rng = random.Random(2)
+good = [[rng.gauss(5, 2) for _ in range(500)] for _ in range(4)]
+assert 0.99 < r_hat(good) < 1.02
+assert r_hat(good[:3] + [[v + 3 for v in good[3]]]) > 1.1
+assert r_hat([[2.0, 2.0, 2.0, 2.0], [3.0, 3.0, 3.0, 3.0]]) == math.inf
+```
+model:
+```python
+import math
+import earth
+
+
+def r_hat(chains):
+    """Split R-hat: spread between half-chains compared with the spread inside them."""
+    n = len(chains[0]) // 2
+    halves = [half for c in chains for half in (c[:n], c[-n:])]
+    within = earth.mean([earth.stdev(h) ** 2 for h in halves])
+    between = earth.stdev([earth.mean(h) for h in halves]) ** 2
+    if within == 0:
+        return math.inf
+    return math.sqrt(((n - 1) / n * within + between) / within)
+```
+hint: `c[:n]` and `c[-n:]` are the two halves, also when the length is odd.
+hint: `earth.stdev` divides by the number of values minus one. Square it to get the sample variance.
+solution: If all half-chains have the same mean apart from chance, $B$ is small and $\hat R$ is close to 1. A chain that has settled somewhere else, or a single chain that is still drifting, makes $B$ large. Splitting the chains is what finds the drift: the first test has only one chain, and its two halves disagree. In the fifth test one chain of four is shifted by 1.5 standard deviations, which the eye might miss in a cloud of points. A value near 1 is needed and does not suffice, because chains that all miss the same peak agree with one another.
+
+@case
+title: The Callan Fault
+exhibit: Situation
+The Callan Fault is an invented vertical strike-slip fault. Below a locking depth $D$ its two sides slide past each other at the slip rate $V$. Above $D$ the fault is locked and the rock bends. A satellite receiver at the distance $x$ from the fault then moves along it at the velocity
+
+$$v(x) = \frac{V}{\pi}\arctan\frac{x}{D}$$
+
+(Savage and Burford, 1973), with the angle in radians. Before the data, nothing is known but limits: $V$ lies between 0 and 80 mm/yr and $D$ between 1 and 40 km, all values equally likely.
+exhibit: Velocities
+Eight receivers, each with a standard error of 1.2 mm/yr. Distances are negative west of the fault, velocities negative toward the south.
+
+| $x$ (km) | −28 | −17 | −9 | −3 | 4 | 11 | 19 | 30 |
+|---|---|---|---|---|---|---|---|---|
+| $v$ (mm/yr) | −11.1 | −8.6 | −6.9 | −3.6 | 2.2 | 8.1 | 9.7 | 11.2 |
+
+```drawing
+size 400 262
+title The eight receivers with their errors (invented)
+axes 52 12 334 198 -40 40 -15 15 xlabel="Distance from the fault (km)" ylabel="Velocity (mm/yr)"
+line @-28,-12.3 @-28,-9.9 weight=2
+mark @-28,-11.1 dot size=10
+line @-17,-9.8 @-17,-7.4 weight=2
+mark @-17,-8.6 dot size=10
+line @-9,-8.1 @-9,-5.7 weight=2
+mark @-9,-6.9 dot size=10
+line @-3,-4.8 @-3,-2.4 weight=2
+mark @-3,-3.6 dot size=10
+line @4,1 @4,3.4 weight=2
+mark @4,2.2 dot size=10
+line @11,6.9 @11,9.3 weight=2
+mark @11,8.1 dot size=10
+line @19,8.5 @19,10.9 weight=2
+mark @19,9.7 dot size=10
+line @30,10 @30,12.4 weight=2
+mark @30,11.2 dot size=10
+```
+
+@practice code
+case: 1
+prompt: Sample the slip rate and the locking depth. Write two functions. `log_posterior(V, D, xs, vs, error)` returns $-\tfrac12\sum\big[(v_i - v(x_i))/\text{error}\big]^2$, with $v(x) = \tfrac{V}{\pi}\arctan(x/D)$, and `-math.inf` unless $0 < V < 80$ mm/yr and $1 < D < 40$ km. `fault_chain(xs, vs, error, n, rng)` runs the Metropolis algorithm from $V = 50$, $D = 30$ with proposals `V + rng.gauss(0, 3)` and `D + rng.gauss(0, 3)`, and returns the list of the `n` states as tuples `(V, D)`.
+starter:
+```python
+import math
+
+
+def log_posterior(V, D, xs, vs, error):
+    pass
+
+
+def fault_chain(xs, vs, error, n, rng):
+    pass
+```
+tests:
+```python
+import math
+import random
+import earth
+xs = [-28, -17, -9, -3, 4, 11, 19, 30]
+vs = [-11.1, -8.6, -6.9, -3.6, 2.2, 8.1, 9.7, 11.2]
+assert abs(log_posterior(28, 10, xs, vs, 1.2) + 1.2094279) < 1e-6
+assert abs(log_posterior(40, 20, xs, vs, 2.4) + 3.8370859 / 4) < 1e-6
+outside = [(-0.5, 10), (80.5, 10), (30, 0.5), (30, 40.5), (90, 50)]
+assert all(log_posterior(V, D, xs, vs, 1.2) == -math.inf for V, D in outside)
+inside = [(0.5, 10), (79.5, 10), (30, 1.2), (30, 39.5)]
+assert all(log_posterior(V, D, xs, vs, 1.2) > -1e6 for V, D in inside)
+chain = fault_chain(xs, vs, 1.2, 4000, random.Random(11))
+assert len(chain) == 4000 and all(0 < V < 80 and 1 < D < 40 for V, D in chain)
+assert abs(chain[0][0] - 50) < 16 and abs(chain[0][1] - 30) < 16        # one step from the start
+moved = sum(a != b for a, b in zip(chain, chain[1:])) / 3999
+assert 0.25 < moved < 0.45                                    # refused steps repeat the old state
+rates, depths = [V for V, D in chain[500:]], [D for V, D in chain[500:]]
+assert 27 < earth.mean(rates) < 37 and 3.4 < earth.stdev(rates) < 12.5
+assert 10 < earth.mean(depths) < 18 and earth.linear_fit(depths, rates)['r2'] > 0.75
+```
+model:
+```python
+import math
+
+
+def log_posterior(V, D, xs, vs, error):
+    """Log posterior of slip rate and locking depth, apart from a constant."""
+    if not (0 < V < 80 and 1 < D < 40):
+        return -math.inf
+    misses = [(v - V / math.pi * math.atan(x / D)) / error for x, v in zip(xs, vs)]
+    return -0.5 * sum(m * m for m in misses)
+
+
+def fault_chain(xs, vs, error, n, rng):
+    """The states of a Metropolis chain for (slip rate, locking depth)."""
+    V, D = 50.0, 30.0
+    value, chain = log_posterior(V, D, xs, vs, error), []
+    for _ in range(n):
+        new_V, new_D = V + rng.gauss(0, 3), D + rng.gauss(0, 3)
+        new_value = log_posterior(new_V, new_D, xs, vs, error)
+        if new_value >= value or rng.random() < math.exp(new_value - value):
+            V, D, value = new_V, new_D, new_value
+        chain.append((V, D))
+    return chain
+```
+hint: Both unknowns change in one proposal. Accept or refuse them together.
+hint: `math.exp(-math.inf)` is 0, so a proposal outside the limits is refused without a special case. Append the state in every pass, whether it is new or old.
+solution: About a third of the proposals are accepted. After the first few hundred states the cloud lies along a slanting line. On a fine grid the exact answer is a slip rate of 30.4 mm/yr with a standard deviation of 5.2, a locking depth of 12.1 km with 4.4, and a correlation of 0.95. A chain of this length comes within a few units of these numbers and not closer, because it walks slowly along a narrow ridge. The data were made with 34 mm/yr and 12 km. A program that forgets to repeat the old state after a refusal gives a list that is too short and a cloud that is too wide.
+
+@practice hotspot
+case: 1
+prompt: Two models from the posterior fit all eight receivers well: $V = 25$ mm/yr with $D = 7.7$ km (blue curve) and $V = 34$ mm/yr with $D = 14.7$ km (red, dashed). The curves are drawn only where there are receivers. The agency can build one more receiver at one of five sites, marked with triangles below the curves: site 1 at −14 km, 2 at 2 km, 3 at 24 km, 4 at 50 km and 5 at 110 km from the fault. Click the site that would tell the two models apart best.
+drawing:
+```drawing
+size 400 272
+title Velocities across the Callan Fault with two models, and five sites for a new receiver
+axes 52 12 334 208 -40 125 -20 20 xlabel="Distance from the fault (km)" ylabel="Velocity (mm/yr)"
+curve @-32,-10.62 @-28,-10.36 @-24,-10.03 @-20,-9.58 @-16,-8.93 @-12,-7.96 @-8,-6.4 @-4,-3.81 @0,0 @4,3.81 @8,6.4 @12,7.96 @16,8.93 @20,9.58 @24,10.03 @28,10.36 @32,10.62 weight=3 tone=blue
+curve @-32,-12.34 @-28,-11.77 @-24,-11.05 @-20,-10.14 @-16,-8.96 @-12,-7.41 @-8,-5.39 @-4,-2.88 @0,0 @4,2.88 @8,5.39 @12,7.41 @16,8.96 @20,10.14 @24,11.05 @28,11.77 @32,12.34 weight=3 tone=red dash
+mark @-28,-11.1 dot size=8
+mark @-17,-8.6 dot size=8
+mark @-9,-6.9 dot size=8
+mark @-3,-3.6 dot size=8
+mark @4,2.2 dot size=8
+mark @11,8.1 dot size=8
+mark @19,9.7 dot size=8
+mark @30,11.2 dot size=8
+zone site-1 @-21,-19.5 @-7,-14
+mark @-14,-16 triangle size=13
+text @-14,-18.7 "1" anchor=middle size=13
+zone site-2 @-5,-19.5 @9,-14
+mark @2,-16 triangle size=13
+text @2,-18.7 "2" anchor=middle size=13
+zone site-3 @17,-19.5 @31,-14
+mark @24,-16 triangle size=13
+text @24,-18.7 "3" anchor=middle size=13
+zone site-4 @43,-19.5 @57,-14
+mark @50,-16 triangle size=13
+text @50,-18.7 "4" anchor=middle size=13
+zone site-5 @103,-19.5 @117,-14
+mark @110,-16 triangle size=13
+text @110,-18.7 "5" anchor=middle size=13
+```
+answer: site-5
+hint: Far from the fault the arctangent approaches $\pi/2$. What does the velocity approach there?
+hint: Work out $\tfrac{V}{\pi}\arctan(x/D)$ for both models at the sites.
+solution: At 110 km the first model moves at 11.9 mm/yr and the second at 15.6, a difference of three standard errors. At 50 km they give 11.3 and 13.9, at 24 km 10.0 and 11.1, and at the two near sites they differ by 0.6 or less. Close to the fault the data see only the slope of the curve, $V/(\pi D)$, and a faster fault that is locked more deeply has the same slope. Far away the velocity approaches $V/2$, whatever the depth. One receiver at 110 km would cut the standard deviation of $V$ from 5.2 to about 2.3 mm/yr. One at 2 km would leave it at 5.1.
+
+@practice self
+case: 1
+prompt: A long chain gives a slip rate with a median of 29.6 mm/yr and a 95% interval from 23 to 43, a locking depth from 6 to 23 km, and a correlation of 0.95 between the two. An agency asks for "one number" for its map of seismic hazard. A colleague proposes: "Small earthquakes stop at 10 km, so fix $D = 10$ km. Then $V = 28.1 \pm 1.4$ mm/yr, and we have a precise result." In about eight sentences answer the agency and the colleague: what the wide interval comes from, what fixing the depth does, whether the 1.4 can be reported, and what you would hand over.
+hint: How large would $V$ be if $D$ were 15 km? The two unknowns rise together.
+hint: How well does one know the depth at which small earthquakes stop, and does the fault lock exactly there?
+solution: The interval from 23 to 43 mm/yr is wide because the receivers see mostly the slope near the fault, which stays the same when slip rate and locking depth rise together. More receivers of the same kind would hardly help. Fixing the depth at 10 km removes the trade-off by assumption, so the ±1.4 holds only if $D$ is exactly 10 km. With $D = 15$ km the same data would give about 34 mm/yr, far outside that error. The end of the small earthquakes is real information, but it is uncertain by some kilometers, and the locking depth need not equal it. The right way is to put it in as a prior, for example $10 \pm 3$ km, and sample again. The interval will shrink, honestly, and will still be several times wider than ±1.4. I would give the agency the whole chain or at least the median with its 95% interval, together with the depth and the correlation, because a hazard calculation can carry all of that. If it must be one number, 30 mm/yr with "23 to 43" beside it says what is known. A receiver about 100 km from the fault would do more for the map than any argument about the depth.
+rubric: Explains the wide interval by the trade-off between slip rate and locking depth.
+rubric: Says that ±1.4 is conditional on an exactly known depth and shows how $V$ moves with another depth.
+rubric: Proposes to use the depth of the earthquakes as a prior with an error, not as a fixed value.
+rubric: Hands over an interval with its assumptions, not a bare number.
+
+@quiz code
+prompt: You have draws from one posterior, and a colleague doubts your prior. No new chain is needed. Write `reweight(values, log_old, log_new)`. `values` are draws from the density whose logarithm is `log_old(x)` apart from a constant, and `log_new(x)` belongs to the density you want, also apart from a constant. Give draw $x_i$ the weight $w_i \propto \exp[\text{log\_new}(x_i) - \text{log\_old}(x_i)]$, scaled so that all weights add up to 1. Return the tuple `(mean, size)`: the weighted mean of the draws, and the effective sample size $1/\sum w_i^2$. The logarithms may be as low as −5,000. To keep `math.exp` from giving zero for all draws, subtract the largest exponent first.
+starter:
+```python
+import math
+
+
+def reweight(values, log_old, log_new):
+    pass
+```
+tests:
+```python
+import random
+def log_normal(center, spread, constant=0.0):
+    return lambda x: constant - 0.5 * ((x - center) / spread) ** 2
+mean, size = reweight([1.0, 2.0, 3.0], lambda x: 0.0, lambda x: x * 0.6931471805599453)
+assert abs(mean - 17 / 7) < 1e-9 and abs(size - 49 / 21) < 1e-9          # weights 1 : 2 : 4
+shifted = reweight([1.0, 2.0, 3.0], lambda x: 40.0, lambda x: x * 0.6931471805599453 - 5000)
+assert abs(shifted[0] - 17 / 7) < 1e-9 and abs(shifted[1] - 49 / 21) < 1e-9
+rng = random.Random(4)
+draws = [rng.gauss(0, 1) for _ in range(3000)]
+near = reweight(draws, log_normal(0, 1), log_normal(0.5, 1, 7.0))
+assert abs(near[0] - 0.5) < 0.12 and 2000 < near[1] < 2700
+far = reweight(draws, log_normal(0, 1), log_normal(5, 1))
+assert far[1] < 60
+same = reweight(draws, log_normal(0, 1), log_normal(0, 1, 3.0))
+assert abs(same[1] - 3000) < 1e-3
+alone = reweight([0.0, 1.0, 2.0], lambda x: 0.0, lambda x: -2500 * x)
+assert abs(alone[0]) < 1e-9 and abs(alone[1] - 1) < 1e-9
+```
+model:
+```python
+import math
+
+
+def reweight(values, log_old, log_new):
+    """Mean under a new density from draws of an old one, and the effective sample size."""
+    exponents = [log_new(x) - log_old(x) for x in values]
+    top = max(exponents)
+    weights = [math.exp(e - top) for e in exponents]
+    total = sum(weights)
+    weights = [w / total for w in weights]
+    return sum(w * x for w, x in zip(weights, values)), 1 / sum(w * w for w in weights)
+```
+hint: A constant added to all exponents multiplies all weights by the same factor, which the scaling removes. So you may subtract the largest one.
+hint: Scale the weights to the sum 1 before you compute the mean and the effective size.
+solution: This is importance sampling. Where the new density is higher than the old one, a draw counts for more. If the two are close, most of the draws keep their value: a shift by half a standard deviation leaves about 78% of the effective size. A shift by five standard deviations asks for a region where there are hardly any draws. A few of them get all the weight, the effective size falls to a handful, and the mean is worthless although it prints like any other number. So look at the effective size first. The weights of week 8's particle filter collapse in the same way.
+
+@quiz num
+prompt: A sampler for an invented landslide has run for 40,000 steps after burn-in, worth 150 independent draws. In 7.0% of the states the slip surface lies deeper than 20 m. What is the standard error of this 7.0% that comes from the limited sampling, in percentage points? Use $\sqrt{p(1-p)/n}$ and answer to one decimal place.
+answer: 2.08
+check: 100 * sqrt(0.07 * 0.93 / 150)
+tol: 0.05
+unit: %
+hint: Which number of draws belongs under the root, 40,000 or 150?
+solution: $\sqrt{0.07 \times 0.93/150} = 0.021$, or 2.1 percentage points. The result should be quoted as "about 7%, give or take 2". With 40,000 under the root it would be 0.13 points, and the analyst would print a second decimal place that the chain does not know. Rare events make it worse: in 150 independent draws a share of 7% rests on about ten visits.
+
+@quiz matrix
+prompt: Each row describes what somebody sees in the output of a Metropolis sampler. Choose the remedy that fits best.
+column: Smaller steps
+column: Larger steps
+column: Longer burn-in
+column: Chains from other starts
+row: 98% of the proposals are accepted, and the trace looks like a slow wave => Larger steps
+row: One chain settles at 3 km, another with the same settings at 9 km => Chains from other starts
+row: In 10,000 steps the chain has visited only 14 different models => Smaller steps
+row: The first 2,000 states run downhill, and the rest swing about one level => Longer burn-in
+row: The posterior is known to have two peaks, and the chain shows one => Chains from other starts
+hint: A step size shows itself in the share of accepted proposals. The start shows itself at the beginning of the trace.
+solution: Nearly every tiny step is accepted, because the probability hardly changes over it, and the chain creeps: enlarge the steps. Fourteen models in 10,000 steps mean that almost all proposals land where the probability is near zero: shrink them. A trend at the beginning and a level swing afterward is the approach from a poor start, and those 2,000 states have to go. Two chains at two levels, or one level where two are known, are a matter of several peaks. Only more chains from other places can show how many there are, and changing the step size in one of them would leave the question open. To weigh the peaks against each other then takes a method that crosses the valley, such as parallel tempering.

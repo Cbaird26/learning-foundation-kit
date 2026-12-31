@@ -76,7 +76,7 @@
     const big = r.pick([24000, 25000]), P = [[r.step(2.2, 3.4, 0.1), big, 10 * r.int(9, 14)], [r.step(2.6, 4.2, 0.1), 100000, 10 * r.int(20, 32)], [r.step(1, 1.8, 0.1), r.pick([50000, 62500]), 10 * r.int(6, 12)], [r.step(3.6, 5.4, 0.1), big, 10 * r.int(8, 15)]];
     const m = P.map(function (p) { return 100 * p[2] / ground(p[0], p[1]); }), say = function (p) { return 'It climbs ' + p[2] + ' m along ' + fx(p[0], 1) + ' cm of a map at 1:' + c6N(p[1]); };
     if (m[1] > 0.82 * m[0] || m[2] > 0.82 * m[0] || m[3] > 0.82 * m[0] || m[0] > 24) again();
-    return mc(r, { prompt: 'Four straight ' + r.pick(['trails', 'farm tracks', 'power lines']) + ' were measured on four invented maps, each with its own scale. Which one is the steepest?',
+    return mc(r, { prompt: 'Four straight ' + r.pick(['trails', 'farm tracks', 'power lines']) + ' were measured on four invented maps, not all of them at the same scale. Which one is the steepest?',
       right: say(P[0]), wrong: [say(P[1]), say(P[2]), say(P[3])],
       hints: ['A centimeter does not stand for the same distance on every map.', 'Turn each length into meters of ground, then divide the climb by it.'],
       why: 'The one that climbs ' + P[0][2] + ' m along ' + fx(P[0][0], 1) + ' cm covers ' + c6N(Math.round(ground(P[0][0], P[0][1]))) + ' m of ground: ' + tex('100 \\times ' + P[0][2] + '/' + c6M(Math.round(ground(P[0][0], P[0][1]))) + ' = ' + fx(m[0], 1)) + ' percent. The one with the greatest climb has ' + fx(m[1], 1) + ' percent, the one with the shortest line on paper ' + fx(m[2], 1) + ' percent, and the other one at 1:' + c6N(big) + ' has ' + fx(m[3], 1) + ' percent.',

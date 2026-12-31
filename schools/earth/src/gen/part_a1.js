@@ -297,7 +297,7 @@
       right: all[n], wrong: all.filter(function (_, i) { return i !== n; }),
       hints: ['Air that touches a surface takes on its temperature. What matters is whether that air then has more vapor than the surface is in balance with.', 'Work out the saturation vapor pressure at the temperature of each surface and compare it with the vapor pressure of the air.'],
       why: 'Saturation is at ' + fx(es[0], 1) + ' hPa on ' + name[0] + ', ' + fx(es[1], 1) + ' hPa on ' + name[1] + ' and ' + fx(es[2], 1) + ' hPa on ' + name[2] + '. Water collects where the ' + fx(e, 1) + ' hPa in the air is more than that. ' +
-        (n === 0 ? 'Being colder than the air is not enough to make a surface wet.' : 'At its own temperature the air would need ' + fx(air, 1) + ' hPa to be saturated, but that does not keep the colder surfaces dry.'),
+        (n === 0 ? 'Being colder than the air is not enough to make a surface wet.' : 'At its own temperature the air would need ' + fx(air, 1) + ' hPa to be saturated, but that does not keep ' + ['', 'the coldest surface', 'the two coldest surfaces', 'these colder surfaces'][n] + ' dry.'),
       meta: { kind: kind } });
   };
 

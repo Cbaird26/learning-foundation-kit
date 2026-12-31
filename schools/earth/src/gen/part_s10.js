@@ -46,7 +46,7 @@
       return mc(r, { prompt: 'Four samples come from one layer of ' + soil + ', so their grains have the same density. Each is listed with its unit weight as it came out of the ground and its water content. Which sample is packed most tightly, with the lowest void ratio?',
         right: say(four[0]), wrong: four.slice(1).map(say),
         hints: ['The weight as it came out of the ground includes water, and water does not pack the grains.', 'Compare the dry unit weights, ' + tex('\\gamma_d = \\gamma/(1 + w)') + '.'],
-        why: 'The dry unit weights are ' + four.slice().sort(function (a, b) { return b.d - a.d; }).map(function (x, i) { return tex(fx(x.g, 1) + '/' + fx(1 + x.w / 100, 2) + ' = ' + fx(x.d, 1)); }).join(', ') + ' kN/m³, and the highest belongs to the tightest packing. The heaviest sample owes its weight to water, and the driest one is loose.',
+        why: 'The dry unit weights are ' + four.slice().sort(function (a, b) { return b.d - a.d; }).map(function (x, i) { return tex(fx(x.g, 1) + '/' + fx(1 + x.w / 100, 2) + ' = ' + fx(x.d, 1)); }).join(', ') + ' kN/m³, and the highest belongs to the tightest packing. The heaviest sample owes its weight to water, and the driest one is packed more loosely.',
         meta: { kind: kind } });
     }
     const s = r.pick(s10Soils), rho = r.step.apply(null, s[1]), e0 = r.step.apply(null, s[2]), V = r.int(180, 920), Ms = Math.round(rho * V / (1 + e0)), M = Ms + Math.round(r.step.apply(null, s[3]) * e0 * Ms / rho);
