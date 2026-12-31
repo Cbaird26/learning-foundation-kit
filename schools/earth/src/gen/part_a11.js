@@ -180,7 +180,7 @@
           meta: { kind: kind, py: 'earth.two_layer([' + F + '] * 60, ' + lam + ', C=2.0, C_deep=1e9, exchange=' + gam + ')[0][-1]' } });
       }
       const T = roundTo(F / sum, 2), g = F / T - lam, q = roundTo(F / T, 3);
-      if (T < 1.2) again();
+      if (T < 1.2 || Math.abs(g - lam) < 0.025) again();
       a11Same(fx(q - lam, 2), fx(g, 2));
       return num({ prompt: a11Two + 'Here ' + tex('\\lambda = ' + fx(lam, 2)) + ' ' + a11U + '. A forcing of ' + fx(F, 1) + ' W/m² is switched on and held. After a few decades, while the deep ocean has hardly warmed yet, the surface pauses near ' + fx(T, 2) + ' °C. How large is the exchange ' + a11Gam + '? Take the deep ocean as unchanged. Answer in ' + a11U + ' to two decimal places.',
         answer: g, dp: 2, tol: 0.01, unit: a11U, hints: ['While the surface pauses, the forcing is shared between what goes to space and what goes down into the deep ocean.', 'Solve ' + tex('F = (\\lambda + \\gamma)\\,T') + ' for ' + a11Gam + '.'],
@@ -188,7 +188,7 @@
         meta: { kind: kind, py: '(' + F + ' - ' + lam + ' * ' + T + ') / ' + T } });
     }
     if (kind === 'time of the fast part') {
-      const h = r.step(50, 110, 5), p = r.pick([50, 75, 80, 90, 95]), C = a11Four(4.1e6 * h / 3.156e7), tau = 4.1e6 * h / 3.156e7 / sum, t3 = a11Four(C / sum), ln = roundTo(Math.log(100 / (100 - p)), 4), t = tau * Math.log(100 / (100 - p));
+      const h = r.step(50, 110, 5), p = r.pick([60, 75, 80, 90, 95]), C = a11Four(4.1e6 * h / 3.156e7), tau = 4.1e6 * h / 3.156e7 / sum, t3 = a11Four(C / sum), ln = roundTo(Math.log(100 / (100 - p)), 4), t = tau * Math.log(100 / (100 - p));
       if (t < 2) again();
       a11Same(fx(t3 * ln, 1), fx(t, 1));
       return num({ prompt: a11Two + 'Here ' + par(lam, gam) + '. The upper layer is ' + h + ' m of seawater, and to warm 1 m³ of it by 1 °C takes ' + tex('4.1\\times10^6') + ' J. A forcing is switched on and held. While the deep ocean is still cold, how many years does the surface need to cover ' + p + '% of the way to its first pause? Use ' + tex('3.156\\times10^7') + ' s for a year. Answer to one decimal place.',

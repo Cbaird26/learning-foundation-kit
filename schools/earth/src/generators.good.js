@@ -2431,7 +2431,7 @@
           meta: { kind: kind, py: 'earth.two_layer([' + F + '] * 60, ' + lam + ', C=2.0, C_deep=1e9, exchange=' + gam + ')[0][-1]' } });
       }
       const T = roundTo(F / sum, 2), g = F / T - lam, q = roundTo(F / T, 3);
-      if (T < 1.2) again();
+      if (T < 1.2 || Math.abs(g - lam) < 0.025) again();
       a11Same(fx(q - lam, 2), fx(g, 2));
       return num({ prompt: a11Two + 'Here ' + tex('\\lambda = ' + fx(lam, 2)) + ' ' + a11U + '. A forcing of ' + fx(F, 1) + ' W/m² is switched on and held. After a few decades, while the deep ocean has hardly warmed yet, the surface pauses near ' + fx(T, 2) + ' °C. How large is the exchange ' + a11Gam + '? Take the deep ocean as unchanged. Answer in ' + a11U + ' to two decimal places.',
         answer: g, dp: 2, tol: 0.01, unit: a11U, hints: ['While the surface pauses, the forcing is shared between what goes to space and what goes down into the deep ocean.', 'Solve ' + tex('F = (\\lambda + \\gamma)\\,T') + ' for ' + a11Gam + '.'],
@@ -2439,7 +2439,7 @@
         meta: { kind: kind, py: '(' + F + ' - ' + lam + ' * ' + T + ') / ' + T } });
     }
     if (kind === 'time of the fast part') {
-      const h = r.step(50, 110, 5), p = r.pick([50, 75, 80, 90, 95]), C = a11Four(4.1e6 * h / 3.156e7), tau = 4.1e6 * h / 3.156e7 / sum, t3 = a11Four(C / sum), ln = roundTo(Math.log(100 / (100 - p)), 4), t = tau * Math.log(100 / (100 - p));
+      const h = r.step(50, 110, 5), p = r.pick([60, 75, 80, 90, 95]), C = a11Four(4.1e6 * h / 3.156e7), tau = 4.1e6 * h / 3.156e7 / sum, t3 = a11Four(C / sum), ln = roundTo(Math.log(100 / (100 - p)), 4), t = tau * Math.log(100 / (100 - p));
       if (t < 2) again();
       a11Same(fx(t3 * ln, 1), fx(t, 1));
       return num({ prompt: a11Two + 'Here ' + par(lam, gam) + '. The upper layer is ' + h + ' m of seawater, and to warm 1 m³ of it by 1 °C takes ' + tex('4.1\\times10^6') + ' J. A forcing is switched on and held. While the deep ocean is still cold, how many years does the surface need to cover ' + p + '% of the way to its first pause? Use ' + tex('3.156\\times10^7') + ' s for a year. Answer to one decimal place.',
@@ -4114,7 +4114,7 @@
       const n = a8Mol(p, t), c = n * x * 1e-9 * g[1] * 1e6;
       return num({ prompt: 'The air ' + g[2] + ' holds ' + x + ' ppb of ' + g[0] + ' by volume, which means ' + x + ' molecules in every billion. The air is at ' + a8C(t) + ' and ' + p + ' hPa. ' + mass + 'Use ' + a8Base + '. What is the mass concentration of the gas? Answer in μg/m³ to three significant figures.',
         answer: c, sf: 3, unit: 'μg/m³', hints: ['Start with one cubic meter of air. How many moles of all its gases does it hold?', 'The gas law gives ' + tex('n/V = p/(RT)') + '. Take the share of the gas, then multiply by its molar mass. One gram is ' + tex('10^6') + ' μg.'],
-        why: 'A cubic meter of this air holds ' + a8MolTex(p, t) + '. So it holds ' + tex(fx(n, 2) + ' \\times ' + x + '\\times10^{-9} \\times ' + fx(g[1], 1) + ' = ' + tsg(c * 1e-6, 4)) + ' g of the gas, or ' + sg(c, 3) + ' μg/m³. ' + (g[1] > 40 ? 'In colder or denser air the same mixing ratio would weigh more.' : 'A heavier gas at the same mixing ratio would weigh more in proportion to its molar mass.'),
+        why: 'A cubic meter of this air holds ' + a8MolTex(p, t) + '. So it holds ' + tex(fx(n, 2) + ' \\times ' + x + '\\times10^{-9} \\times ' + fx(g[1], 1) + ' = ' + tsg(c * 1e-6, 4)) + ' g of the gas, or ' + sg(c, 3) + ' μg/m³. ' + (g[1] > 40 ? 'In colder or denser air the same mixing ratio would mean more micrograms.' : 'A heavier gas at the same mixing ratio would weigh more in proportion to its molar mass.'),
         meta: { kind: kind, py: '1e3 * ' + x + ' * ' + g[1] + ' / (8.314 * (' + t + ' + 273.15) / (' + p + ' * 100)) / 1e6' } });
     }
     if (kind === 'mixing ratio from mass') {
@@ -4578,8 +4578,8 @@
         const b1 = r.step(6, 15, 0.5), b2 = r.step(1.5, 5, 0.5), H = r.step(0.6, 1.6, 0.05), d1 = r.step(50, 130, 5), k1 = Math.pow(d1 / h2, 0.25), k2 = Math.sqrt(b1 / b2), H2 = H * k1 * k2;
         if (H2 > 0.7 * h2 || b1 / b2 < 1.8) again();
         a9Same(fx(H * Number(sg(k1, 4)) * Number(sg(k2, 4)), 2), fx(H2, 2));
-        return num({ prompt: 'A tsunami enters a bay that narrows and gets shallower toward its head. At the mouth the bay is ' + fx(b1, 1) + ' km wide and ' + d1 + ' m deep, and the wave is ' + fx(H, 2) + ' m high. ' + rule + 'Neglect friction, breaking and the energy that is thrown back. How high is the wave where the bay is ' + fx(b2, 1) + ' km wide and ' + h2 + ' m deep? Answer in meters to two decimal places.',
-          answer: H2, dp: 2, tol: 0.01, unit: 'm', hints: ['The same energy must pass each second through a section that is narrower as well as shallower.', 'The flux through a section of the width ' + tex('b') + ' goes with ' + tex('H^2\\sqrt{gh}\\,b') + ', so ' + tex('H_2 = H_1\\left(\\dfrac{h_1}{h_2}\\right)^{1/4}\\left(\\dfrac{b_1}{b_2}\\right)^{1/2}') + '.'],
+        return num({ prompt: 'A tsunami enters a bay that narrows and gets shallower toward its head. At the mouth the bay is ' + fx(b1, 1) + ' km wide and ' + d1 + ' m deep, and the wave is ' + fx(H, 2) + ' m high. ' + rule + 'Neglect friction, breaking and the energy that is thrown back. How high is the wave where the bay is ' + fx(b2, 1) + ' km wide and ' + h2 + ' m deep? Answer in meters to three significant figures.',
+          answer: H2, sf: 3, unit: 'm', hints: ['The same energy must pass each second through a section that is narrower as well as shallower.', 'The flux through a section of the width ' + tex('b') + ' goes with ' + tex('H^2\\sqrt{gh}\\,b') + ', so ' + tex('H_2 = H_1\\left(\\dfrac{h_1}{h_2}\\right)^{1/4}\\left(\\dfrac{b_1}{b_2}\\right)^{1/2}') + '.'],
           why: tex('H_2 = ' + fx(H, 2) + ' \\times \\left(\\dfrac{' + d1 + '}{' + h2 + '}\\right)^{1/4} \\times \\left(\\dfrac{' + fx(b1, 1) + '}{' + fx(b2, 1) + '}\\right)^{1/2} = ' + fx(H, 2) + ' \\times ' + sg(k1, 4) + ' \\times ' + sg(k2, 4) + ' = ' + fx(H2, 2)) + ' m. ' + (k2 > 1.03 * k1 ? 'The narrowing does more here than the shallow water does.' : k1 > 1.03 * k2 ? 'The shallow water does more here than the narrowing does.' : 'The narrowing and the shallow water add about equally here.') + ' Towns at the heads of such bays need a way to high ground.',
           meta: { kind: kind, py: '(' + H + ' ** 4 * ' + d1 + ' / ' + h2 + ' * (' + b1 + ' / ' + b2 + ') ** 2) ** 0.25' } });
       }

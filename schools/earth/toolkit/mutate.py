@@ -10,6 +10,10 @@ import lessonfmt
 
 CMP={ast.Lt:ast.LtE,ast.LtE:ast.Lt,ast.Gt:ast.GtE,ast.GtE:ast.Gt,ast.Eq:ast.NotEq,ast.NotEq:ast.Eq,ast.Is:ast.IsNot,ast.IsNot:ast.Is}
 BIN={ast.Add:ast.Sub,ast.Sub:ast.Add,ast.Mult:ast.Div,ast.Div:ast.Mult,ast.FloorDiv:ast.Div,ast.Mod:ast.Mult,ast.Pow:ast.Mult}
+def itself(n, value):
+    """Turn a node into the bare value it copied: x[:] becomes x (written x if True else x, which needs no change in its parent)."""
+    n.__class__ = ast.IfExp
+    n.test, n.body, n.orelse = ast.Constant(True), value, copy.deepcopy(value)
 def mutants(src):
     tree=ast.parse(src); out=[]
     nodes=list(ast.walk(tree))
@@ -30,6 +34,10 @@ def mutants(src):
         if isinstance(nd,ast.BoolOp): emit(f'{ast.unparse(nd)} [and<->or]',nd,lambda n: setattr(n,'op',ast.Or() if isinstance(n.op,ast.And) else ast.And()))
         if isinstance(nd,ast.Call) and isinstance(nd.func,ast.Name) and nd.func.id in('min','max'): emit(f'{ast.unparse(nd)} [min<->max]',nd,lambda n: setattr(n.func,'id','max' if n.func.id=='min' else 'min'))
         if isinstance(nd,ast.Call) and isinstance(nd.func,ast.Name) and nd.func.id=='abs': emit(f'{ast.unparse(nd)} [abs dropped]',nd,lambda n: setattr(n.func,'id','float'))
+        # a copy that is not made: the program then changes the caller's own list
+        if isinstance(nd,ast.Subscript) and isinstance(nd.ctx,ast.Load) and isinstance(nd.slice,ast.Slice) and nd.slice.lower is nd.slice.upper is nd.slice.step is None: emit(f'{ast.unparse(nd)} [no copy]',nd,lambda n: itself(n,n.value))
+        if isinstance(nd,ast.Call) and isinstance(nd.func,ast.Name) and nd.func.id in('list','sorted') and len(nd.args)==1 and not nd.keywords and isinstance(nd.args[0],ast.Name): emit(f'{ast.unparse(nd)} [{nd.func.id} dropped]',nd,lambda n: itself(n,n.args[0]))
+        if isinstance(nd,ast.Call) and isinstance(nd.func,ast.Attribute) and nd.func.attr=='copy' and not nd.args: emit(f'{ast.unparse(nd)} [no copy]',nd,lambda n: itself(n,n.func.value))
         if isinstance(nd,ast.Raise): emit('raise dropped',nd,lambda n: setattr(n,'exc',ast.parse('KeyError(1)',mode='eval').body))
         if isinstance(nd,ast.AugAssign): emit(f'{ast.unparse(nd)} [aug flipped]',nd,lambda n: setattr(n,'op',ast.Sub() if isinstance(n.op,ast.Add) else ast.Add()))
     return out

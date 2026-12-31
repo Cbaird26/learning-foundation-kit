@@ -33,7 +33,7 @@
       const n = a8Mol(p, t), c = n * x * 1e-9 * g[1] * 1e6;
       return num({ prompt: 'The air ' + g[2] + ' holds ' + x + ' ppb of ' + g[0] + ' by volume, which means ' + x + ' molecules in every billion. The air is at ' + a8C(t) + ' and ' + p + ' hPa. ' + mass + 'Use ' + a8Base + '. What is the mass concentration of the gas? Answer in μg/m³ to three significant figures.',
         answer: c, sf: 3, unit: 'μg/m³', hints: ['Start with one cubic meter of air. How many moles of all its gases does it hold?', 'The gas law gives ' + tex('n/V = p/(RT)') + '. Take the share of the gas, then multiply by its molar mass. One gram is ' + tex('10^6') + ' μg.'],
-        why: 'A cubic meter of this air holds ' + a8MolTex(p, t) + '. So it holds ' + tex(fx(n, 2) + ' \\times ' + x + '\\times10^{-9} \\times ' + fx(g[1], 1) + ' = ' + tsg(c * 1e-6, 4)) + ' g of the gas, or ' + sg(c, 3) + ' μg/m³. ' + (g[1] > 40 ? 'In colder or denser air the same mixing ratio would weigh more.' : 'A heavier gas at the same mixing ratio would weigh more in proportion to its molar mass.'),
+        why: 'A cubic meter of this air holds ' + a8MolTex(p, t) + '. So it holds ' + tex(fx(n, 2) + ' \\times ' + x + '\\times10^{-9} \\times ' + fx(g[1], 1) + ' = ' + tsg(c * 1e-6, 4)) + ' g of the gas, or ' + sg(c, 3) + ' μg/m³. ' + (g[1] > 40 ? 'In colder or denser air the same mixing ratio would mean more micrograms.' : 'A heavier gas at the same mixing ratio would weigh more in proportion to its molar mass.'),
         meta: { kind: kind, py: '1e3 * ' + x + ' * ' + g[1] + ' / (8.314 * (' + t + ' + 273.15) / (' + p + ' * 100)) / 1e6' } });
     }
     if (kind === 'mixing ratio from mass') {
