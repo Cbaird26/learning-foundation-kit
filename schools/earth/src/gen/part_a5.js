@@ -60,7 +60,7 @@
         header: ['Layer (hPa)', 'Specific humidity (g/kg)', 'Wind (m/s)', 'Vapor transport in kg/(m s)'],
         rows: V.map(function (v, i) { return [P[i] + ' to ' + P[i + 1], fx(q[i], 1), String(v), a5Cell(T[i], 0)]; }).concat([['All three layers', '', '', a5Cell(all, 0)]]),
         hints: ['Three things set the transport of a layer: how moist it is, how fast it moves and how much air it holds.', 'For each layer ' + tex('\\bar{q}\\,\\bar{V}\\,\\Delta p/g') + ', with the humidity in kg/kg and the pressure in pascals.'],
-        why: V.map(function (v, i) { return tex('0.' + ('0000' + Math.round(q[i] * 10)).slice(-4) + ' \\times ' + v + ' \\times ' + a5M(100 * (P[i] - P[i + 1])) + '/9.81 = ' + fx(T[i], 0)); }).join(', ').replace(/, ([^,]*)$/, ' and $1') + ', in all ' + a5N(Math.round(all)) + ' kg/(m s). ' +
+        why: V.map(function (v, i) { return tex('0.' + ('0000' + Math.round(q[i] * 10)).slice(-4) + ' \\times ' + v + ' \\times ' + a5M(100 * (P[i] - P[i + 1])) + '/9.81 = ' + fx(T[i], 0)); }).join(', ').replace(/, (?=\$0[^$]*\$$)/, ' and ') + ', in all ' + a5N(Math.round(all)) + ' kg/(m s). ' +
           (all >= 250 ? 'A stream that carries more than about 250 kg/(m s) far across an ocean is commonly called an atmospheric river.' : 'Atmospheric rivers are commonly said to begin near 250 kg/(m s), so this stream falls short of one.'),
         meta: { kind: kind, py: '[' + V.map(function (v, i) { return q[i] + ' / 9.81 * ' + v + ' * ' + (P[i] - P[i + 1]) / 10; }).join(', ') + ', (' + V.map(function (v, i) { return q[i] * 10 + ' * ' + v * (P[i] - P[i + 1]); }).join(' + ') + ') / 981]' } });
     }
@@ -83,7 +83,7 @@
   function a5M(x) { return a5N(x).replace(/,/g, '{,}'); }
 
   // what an office says yes or no to: [the event, days in the record]
-  const a5Events = [['fog at an airport', [180, 240, 365]], ['frost in a valley of orchards', [120, 150, 180]], ['thunderstorms over a lake', [92, 123, 153]], ['gales on a stretch of coast', [180, 212, 365]], ['freezing rain on a mountain road', [120, 151, 180]]];
+  const a5Events = [['fog at an airport', [180, 240, 365]], ['frost in a valley of orchards', [120, 150, 180]], ['thunderstorms over a lake', [92, 123, 153]], ['gales on a stretch of coast', [180, 212, 365]], ['snow on a mountain pass', [120, 151, 180]]];
   // counts of hits, false alarms, misses and quiet days for an event that is not common
   const a5Counts = function (r, days) {
     const a = r.int(9, 38), b = r.int(4, 46), c = r.int(4, 30), d = days - a - b - c;
@@ -115,23 +115,23 @@
         meta: { kind: kind, py: 'earth.brier([' + p.map(function (x) { return x / 100; }).join(', ') + '], [' + o.join(', ') + '])' } });
     }
     if (kind === 'skill') {
-      const s = r.pick([['Over a winter and spring', 'snow', 'It snowed'], ['Over a wet season', 'rain', 'It rained'], ['Over two summers', 'thunder', 'It thundered']]), c = r.pick([0.1, 0.12, 0.14, 0.15, 0.16, 0.2, 0.24, 0.25, 0.3, 0.35, 0.4]), days = r.pick([150, 200]), k = Math.round(c * days), ref = c * (1 - c);
+      const seldom = [0.1, 0.12, 0.14, 0.15, 0.16, 0.2, 0.24, 0.25, 0.3], s = r.pick([['Over a winter and spring', 'snow', 'It snowed', seldom], ['Over a wet season', 'rain', 'It rained', [0.3, 0.35, 0.4, 0.44, 0.45, 0.46, 0.48]], ['Over two summers', 'thunder', 'It thundered', seldom]]), c = r.pick(s[3]), days = r.pick([150, 200]), k = Math.round(c * days), ref = c * (1 - c);
       const B = roundTo(ref * (1 - r.step(-0.22, 0.52, 0.01)), 3), S = 1 - B / ref;
       if (Math.abs(k / days - c) > 1e-9 || Math.abs(S) < 0.03) again();
       return num({ prompt: s[0] + ' a forecaster gave the chance of ' + s[1] + ' on each of ' + days + ' days, and the Brier score of these forecasts is ' + fx(B, 3) + '. ' + s[2] + ' on ' + k + ' of the days. As the reference take a forecast that gives the same chance every day, namely the share of days on which ' + s[2].charAt(0).toLowerCase() + s[2].slice(1) +
           '. What is the Brier skill score of the forecaster against this reference? Answer to two decimal places, with a minus sign if it is negative.',
-        answer: S, dp: 2, tol: 0.01, unit: '', hints: ['Find the Brier score of the reference first. On ' + k + ' days it misses by one amount, on all the others by another.', 'The skill score is ' + tex('1 - \\mathrm{BS}/\\mathrm{BS_{ref}}') + '. For a constant chance ' + tex('c') + ' the reference scores ' + tex('c(1 - c)') + '.'],
+        answer: S, dp: 2, tol: 0.01, unit: '', hints: ['Find the Brier score of the reference first. On ' + k + ' days it misses by one amount, on all the others by another.', 'The skill score is ' + tex('1 - \\mathrm{BS}/\\mathrm{BS_{ref}}') + '. A constant chance equal to the share ' + tex('\\bar{o}') + ' of days with the event scores ' + tex('\\bar{o}(1 - \\bar{o})') + '.'],
         why: 'The reference says ' + fx(100 * c, 0) + '% every day and scores ' + tex(fx(c, 2) + '(1 - ' + fx(c, 2) + ')^2 + ' + fx(1 - c, 2) + ' \\times ' + fx(c, 2) + '^2 = ' + fx(ref, 4)) + '. The skill is ' + tex('1 - ' + fx(B, 3) + '/' + fx(ref, 4) + ' = ' + fx(S, 2)) + '. ' +
           (S > 0 ? 'The forecasts do away with ' + fx(100 * S, 0) + '% of the error that anyone would make who knew only how often it happens.' : 'It is negative: someone who knew only how often it happens would have scored better.'),
         meta: { kind: kind, py: 'earth.skill(' + B + ', earth.brier([' + k + ' / ' + days + '] * ' + days + ', [1] * ' + k + ' + [0] * ' + (days - k) + '))' } });
     }
     if (kind === 'false alarms') {
-      const s = r.pick([['flash floods in its district', 'floods'], ['gales on its stretch of coast', 'gales'], ['damaging hail in its district', 'hailstorms'], ['ice storms in its district', 'ice storms']]), h = r.pick([[1, 2], [3, 5], [7, 10], [3, 4], [4, 5], [9, 10]]), g = r.pick([[4, 5], [3, 4], [7, 10], [3, 5], [1, 2], [2, 5], [3, 10], [1, 4]]);
+      const s = r.pick([['flash floods in its district', 'floods'], ['gales on its stretch of coast', 'gales'], ['damaging hail in its district', 'hailstorms'], ['heavy snow in its district', 'heavy snowfalls']]), h = r.pick([[1, 2], [3, 5], [7, 10], [3, 4], [4, 5], [9, 10]]), g = r.pick([[4, 5], [3, 4], [7, 10], [3, 5], [1, 2], [2, 5], [3, 10], [1, 4]]);
       // the hits are a multiple of both numerators, so that every count comes out whole
       const step = h[0] % g[0] === 0 ? h[0] : g[0] % h[0] === 0 ? g[0] : h[0] * g[0], a = step * r.int(Math.ceil(12 / step), Math.max(Math.ceil(12 / step), Math.floor(66 / step))), H = h[0] / h[1], F = roundTo(1 - g[0] / g[1], 2), n = Math.round(a / H), W = Math.round(a * g[1] / g[0]), b = W - a;
       if (b < 10 || b === a || b === n - a || W > 220) again();
       return num({ prompt: 'In ten years an office warned of ' + s[0] + ' many times. In that time there were ' + n + ' ' + s[1] + '. Its hit rate was ' + fx(H, 2) + ' and its false alarm ratio ' + fx(F, 2) + '. Each hit is one warning for one event. How many of its warnings were false alarms? Answer to the nearest whole number.',
-        answer: b, dp: 0, unit: 'warnings', hints: ['The hit rate is a share of the events, and the false alarm ratio is a share of the warnings.', 'Find the hits first. They are ' + tex('1 - \\mathrm{FAR}') + ' of all the warnings.'],
+        answer: b, dp: 0, unit: 'warnings', hints: ['The hit rate is a share of the events, and the false alarm ratio is a share of the warnings.', 'Find the hits first. The share of the warnings that were hits is 1 minus the false alarm ratio.'],
         why: 'The hits are ' + tex(fx(H, 2) + ' \\times ' + n + ' = ' + a) + '. They make up ' + tex('1 - ' + fx(F, 2) + ' = ' + fx(1 - F, 2)) + ' of the warnings, so there were ' + tex(a + '/' + fx(1 - F, 2) + ' = ' + W) + ' warnings, of which ' + tex(W + ' - ' + a + ' = ' + b) +
           ' were false. Taking ' + fx(100 * F, 0) + '% of the events instead of the warnings would give ' + fx(F * n, 0) + '.',
         meta: { kind: kind, py: H + ' * ' + n + ' * ' + F + ' / (1 - ' + F + ')' } });

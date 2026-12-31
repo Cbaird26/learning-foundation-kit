@@ -3814,7 +3814,7 @@
       return tb({ prompt: s[0] + ' Five readings give ' + a7List(x.map(function (v) { return a7T(v) + (s[2] === '%' ? '%' : ''); })) + (s[2] === '%' ? '' : ' ' + s[2]) + '. Fill in the mean, the bias with its sign, and the standard deviation, with ' + tex('n - 1') + ' in the denominator, each to two decimal places.',
         header: ['Quantity', 'Value (' + s[2] + ')'], rows: [['Mean of the readings', a7Cell(m, 2)], ['Bias', a7Cell(b, 2)], ['Standard deviation', a7Cell(sd, 2)]],
         hints: ['The bias compares the mean with the truth. The spread compares the readings with one another.', tex('s = \\sqrt{\\dfrac{\\sum (x - \\bar{x})^2}{n - 1}}') + ', with the mean of the readings and not the true value.'],
-        why: 'The mean is ' + a7T(m, 2) + ' and the bias ' + tex(fx(m, 2) + ' - ' + fx(s[1], 1) + ' = ' + fx(b, 2)) + '. The squared differences from the mean add up to ' + fx(q, 3) + ', so ' + tex('s = \\sqrt{' + fx(q, 3) + '/4} = ' + fx(sd, 2)) + '. ' + (Math.abs(b) > sd ? 'The bias is the larger fault here, and a calibration can take it away.' : 'The scatter is the larger fault here. A calibration cannot take it away, but averaging many readings makes it smaller.'),
+        why: 'The mean is ' + a7T(m, 2) + ' and the bias ' + tex(fx(m, 2) + ' - ' + fx(s[1], 1) + ' = ' + fx(b, 2)) + '. The squared differences from the mean add up to ' + fx(q, 3) + ', so ' + tex('s = \\sqrt{' + fx(q, 3) + '/4} = ' + fx(sd, 2)) + '. ' + (Math.abs(b) > sd ? 'The bias is the larger fault here, and a calibration can take it away.' : 'The scatter is the larger fault here. A calibration cannot take it away, but the mean of many readings suffers less from it.'),
         meta: { kind: kind, py: '[earth.mean(' + JSON.stringify(x) + '), earth.mean([v - ' + s[1] + ' for v in ' + JSON.stringify(x) + ']), earth.stdev(' + JSON.stringify(x) + ')]' } });
     }
     const s = r.pick(a7Moves), y0 = r.step.apply(null, s[4]), y1 = r.step.apply(null, s[5]), tau = r.step.apply(null, s[6]), D = y0 - y1, u = s[3], say = function (y) { return a7T(y, u === '%' ? 0 : 1) + u; };
@@ -3839,45 +3839,48 @@
       const t = Math.round(tau * r.step(0.5, 2, 0.1)), y = roundTo(y1 + D * Math.exp(-t / tau), 1), q = D / (y - y1), T = t / Math.log(q);
       return num({ prompt: s[0] + ' ' + s[1] + say(y0) + s[2] + say(y1) + '. After ' + t + ' s it reads ' + a7T(y) + u + '. ' + law + ' What is its time constant ' + tex('\\tau') + '? Answer in seconds to three significant figures.',
         answer: T, sf: 3, unit: 's', hints: ['Compare the difference from the truth at the start with the difference that is left.', tex('e^{-t/\\tau}') + ' is the share that is left. Take the natural logarithm of it.'],
-        why: 'The difference fell from ' + fx(Math.abs(D), 1) + ' to ' + fx(Math.abs(y - y1), 1) + ', so ' + tex('\\tau = \\dfrac{' + t + '}{\\ln(' + fx(Math.abs(D), 1) + '/' + fx(Math.abs(y - y1), 1) + ')} = \\dfrac{' + t + '}{' + fx(Math.log(q), 4) + '} = ' + sg(T, 3)) + ' s. A sensor in a stronger wind would follow faster, because the time constant falls as the air moves faster past it.',
+        why: 'The difference fell from ' + fx(Math.abs(D), 1) + ' to ' + fx(Math.abs(y - y1), 1) + ', so ' + tex('\\tau = \\dfrac{' + t + '}{\\ln(' + fx(Math.abs(D), 1) + '/' + fx(Math.abs(y - y1), 1) + ')} = \\dfrac{' + t + '}{' + fx(Math.log(q), 4) + '} = ' + sg(T, 3)) + ' s. ' + (u === '%' ? 'In colder air the same sensor would follow more slowly, because vapor moves more slowly in and out of a cold film.' : 'A sensor in a stronger wind would follow faster, because the time constant falls as the air moves faster past it.'),
         meta: { kind: kind, py: 'earth.solve(lambda T: (' + y0 + ' - (' + y1 + ')) * math.exp(-' + t + ' / T) - (' + y + ' - (' + y1 + ')), 1, 5000)' } });
     }
     // a sensor judged by two limits: which of its two faults is too large
     const T = r.pick(a7Tests), lim = T[2] === '%' ? [2, 1.5] : T[2] === 'hPa' ? [0.4, 0.3] : [0.3, 0.2], badB = r.int(0, 1) === 1, badS = r.int(0, 1) === 1, sg1 = r.pick([-1, 1]);
     const off = sg1 * lim[0] * (badB ? r.step(1.6, 2.8, 0.1) : r.step(0, 0.5, 0.1)), w = lim[1] * (badS ? 1.9 : 0.5), x = [1, 2, 3, 4, 5].map(function () { return roundTo(T[1] + off + w * r.step(-1.5, 1.5, 0.1), 1); }), m = E().mean(x), b = m - T[1], sd = E().stdev(x);
     if (badB ? Math.abs(b) < 1.35 * lim[0] : Math.abs(b) > 0.7 * lim[0]) again();
-    if (badS ? sd < 1.35 * lim[1] : sd > 0.75 * lim[1]) again();
+    if (badS ? sd < 1.35 * lim[1] : sd > 0.75 * lim[1] || sd < 0.04) again();
     const tell = function (p, q) { return p && q ? 'Its bias and its spread are both too large.' : p ? 'Its bias is too large, and its spread is within the limit.' : q ? 'Its bias is within the limit, and its spread is too large.' : 'Its bias and its spread are both within the limits.'; };
     const unit = function (v, d, plus) { return a7T(v, d, plus) + (T[2] === '%' ? ' percentage points' : ' ' + T[2]); };
     return mc(r, { prompt: T[0] + ' Five readings give ' + a7List(x.map(function (v) { return a7T(v) + (T[2] === '%' ? '%' : ''); })) + (T[2] === '%' ? '' : ' ' + T[2]) + '. A network accepts a sensor whose bias is no larger than ' + unit(lim[0], 1) + ', up or down, and whose standard deviation, with ' + tex('n - 1') + ', is no larger than ' + unit(lim[1], 1) + '. What do the readings say about this one?',
       right: tell(badB, badS), wrong: [tell(badB, !badS), tell(!badB, badS), tell(!badB, !badS)],
       hints: ['Judge the two faults one at a time: how far the mean lies from the truth, and how far the readings lie from one another.', 'Work out the mean first. The standard deviation is measured from that mean, not from the true value.'],
-      why: 'The mean is ' + a7T(m, 2) + ', a bias of ' + unit(b, 2, true) + ', and the standard deviation is ' + unit(sd, 2) + '. ' + (badB && badS ? 'A calibration would cure the first fault and leave the second.' : badB ? 'So steady an error can be taken out by calibration.' : badS ? 'No correction takes scatter away; only the average of many readings makes it smaller.' : 'The sensor can go into service as it is.'),
+      why: 'The mean is ' + a7T(m, 2) + ', a bias of ' + unit(b, 2, true) + ', and the standard deviation is ' + unit(sd, 2) + '. ' + (badB && badS ? 'A calibration would cure the first fault and leave the second.' : badB ? 'So steady an error can be taken out by calibration.' : badS ? 'No correction takes scatter away; only the mean of many readings suffers less from it.' : 'The sensor can go into service as it is.'),
       meta: { kind: kind } });
   };
 
   const a7Light = tex('3.00\\times10^8\\ \\mathrm{m/s}');
+  // what sends an echo, and how far out (km) the lowest beam still meets it: shallow snow is soon below the beam
+  const a7Echoes = [['A shower', 'a shower', 150], ['A snow squall', 'a snow squall', 100], ['A line of storms', 'a line of storms', 228]];
   // the bands of weather radars: wavelength in cm
   const a7Bands = [[10, 11, 0.1], [5.3, 5.7, 0.1], [3.1, 3.3, 0.1]];
   G['A7-04'] = function (r) {
     const kind = r.pick(['echo time', 'storm in the wrong place', 'range against speed', 'two settings', 'setting that serves both']);
     if (kind === 'echo time') {
+      const s = r.pick(a7Echoes);
       if (r.int(0, 1)) {
-        const t = r.int(120, 1380), d = 0.15 * t;
-        return num({ prompt: 'A weather radar sends out a pulse. The echo of ' + r.pick(['a shower', 'a snow squall', 'a line of storms']) + ' comes back ' + a7N(t) + ' μs later. Radio waves travel at ' + a7Light + ', and 1 μs is ' + tex('10^{-6}') + ' s. How far away is it? Answer in kilometers to one decimal place.',
+        const t = r.int(120, Math.round(s[2] / 0.15)), d = 0.15 * t;
+        return num({ prompt: 'A weather radar sends out a pulse. The echo of ' + s[1] + ' comes back ' + a7N(t) + ' μs later. Radio waves travel at ' + a7Light + ', and 1 μs is ' + tex('10^{-6}') + ' s. How far away is it? Answer in kilometers to one decimal place.',
           answer: d, dp: 1, unit: 'km', hints: ['Where was the wave halfway through that time?', 'The wave covers the distance twice, so ' + tex('r = ct/2') + '.'],
           why: tex('r = \\dfrac{3.00\\times10^8 \\times ' + a7M(t) + '\\times10^{-6}}{2} = ' + a7M(150 * t)) + ' m, or ' + fx(d, 1) + ' km. Without the 2 the result would be the whole trip, out and back.',
           meta: { kind: kind, py: '3e8 * (' + t + 'e-6 / 2) / 1000' } });
       }
-      const d = r.step(24, 228, 1), t = d / 0.15;
-      return num({ prompt: r.pick(['A shower', 'A snow squall', 'A line of storms']) + ' stands ' + d + ' km from a weather radar. Radio waves travel at ' + a7Light + '. How long after a pulse leaves the radar does its echo come back? Answer in microseconds, to the nearest whole number.',
-        answer: t, dp: 0, unit: 'μs', hints: ['The wave must reach the rain and return.', tex('t = 2r/c') + ', with the range in meters. One second is a million microseconds.'],
+      const d = r.step(24, s[2], 1), t = d / 0.15;
+      return num({ prompt: s[0] + ' stands ' + d + ' km from a weather radar. Radio waves travel at ' + a7Light + '. How long after a pulse leaves the radar does its echo come back? Answer in microseconds, to the nearest whole number.',
+        answer: t, dp: 0, unit: 'μs', hints: ['The wave must reach the target and return.', tex('t = 2r/c') + ', with the range in meters. One second is a million microseconds.'],
         why: tex('t = \\dfrac{2 \\times ' + a7M(d * 1000) + '}{3.00\\times10^8} = ' + tsg(t * 1e-6, 4)) + ' s, or ' + a7N(Math.round(t)) + ' μs. Every 150 m of range adds one microsecond.',
         meta: { kind: kind, py: '2 * ' + d + ' / 0.3' } });
     }
     if (kind === 'storm in the wrong place') {
       const f = r.step(700, 1300, 10), R = 150000 / f, d = r.int(Math.ceil(R) + 12, Math.min(290, Math.floor(1.9 * R))), x = d - R;
-      return num({ prompt: 'A weather radar sends out ' + a7N(f) + ' pulses a second. ' + r.pick(['A tall storm', 'A line of tall storms', 'A band of heavy rain']) + ' stands ' + d + ' km away. Its echo returns only after the next pulse has left, and the radar takes it for an echo of that pulse. Radio waves travel at ' + a7Light + '. At what distance does the radar show it? Answer in kilometers to one decimal place.',
+      return num({ prompt: 'A weather radar sends out ' + a7N(f) + ' pulses a second. ' + r.pick(['A tall storm', 'A line of tall storms', 'A cluster of tall storms']) + ' stands ' + d + ' km away. Its echo returns only after the next pulse has left, and the radar takes it for an echo of that pulse. Radio waves travel at ' + a7Light + '. At what distance does the radar show it? Answer in kilometers to one decimal place.',
         answer: x, dp: 1, unit: 'km', hints: ['How far out can an echo come from and still return before the next pulse leaves?', 'The unambiguous range is ' + tex('c/(2\\,\\mathrm{PRF})') + ', with PRF the number of pulses a second. An echo from beyond it appears that much too close.'],
         why: 'The unambiguous range is ' + tex('\\dfrac{3.00\\times10^8}{2 \\times ' + a7M(f) + '} = ' + a7M(Math.round(1000 * R))) + ' m, or ' + fx(R, 1) + ' km, so the storm appears at ' + tex(d + ' - ' + fx(R, 1) + ' = ' + fx(d - roundTo(R, 1), 1)) + ' km. If the radar changed its pulse rate, this false echo would jump while the true ones stayed in place.',
         meta: { kind: kind, py: '((2 * ' + d + 'e3 / 3e8) - 1 / ' + f + ') * 3e8 / 2 / 1000' } });
@@ -3887,13 +3890,13 @@
       if (back) {
         const v = r.int(lam > 8 ? 18 : 10, lam > 8 ? 38 : 24), R = k / v / 1000;
         return num({ prompt: 'A Doppler radar works at a wavelength of ' + fx(lam, 1) + ' cm. Its pulses come just often enough to measure speeds of up to ' + v + ' m/s, toward it or away from it, without folding. Radio waves travel at ' + a7Light + '. Out to what distance does it show every echo in its true place? Answer in kilometers to one decimal place.',
-          answer: R, dp: 1, tol: 0.1, unit: 'km', hints: ['One number ties the two limits together: how many pulses the radar sends out in a second.', 'Find it from ' + tex('v_\\mathrm{max} = \\mathrm{PRF}\\,\\lambda/4') + ', then use ' + tex('r_\\mathrm{max} = c/(2\\,\\mathrm{PRF})') + '.'],
-          why: tex('\\mathrm{PRF} = \\dfrac{4 \\times ' + v + '}{' + fx(lam / 100, 3) + '} = ' + a7M(roundTo(400 * v / lam, 1))) + ' pulses a second, and ' + tex('r_\\mathrm{max} = \\dfrac{3.00\\times10^8}{2 \\times ' + a7M(roundTo(400 * v / lam, 1)) + '} = ' + a7M(Math.round(1000 * R))) + ' m, or ' + fx(R, 1) + ' km. A radar that must measure faster winds has to put up with a shorter range.',
+          answer: R, dp: 1, tol: 0.1, unit: 'km', hints: ['One number ties the two limits together: how many pulses the radar sends out in a second.', 'Find it from ' + tex('v_\\mathrm{max} = \\mathrm{PRF}\\,\\lambda/4') + ', with one decimal, then use ' + tex('r_\\mathrm{max} = c/(2\\,\\mathrm{PRF})') + '.'],
+          why: tex('\\mathrm{PRF} = \\dfrac{4 \\times ' + v + '}{' + fx(lam / 100, 3) + '} = ' + a7M(roundTo(400 * v / lam, 1))) + ' pulses a second, and ' + tex('r_\\mathrm{max} = \\dfrac{3.00\\times10^8}{2 \\times ' + a7M(roundTo(400 * v / lam, 1)) + '} = ' + tsg(1000 * R, 4)) + ' m, or ' + fx(R, 1) + ' km. A radar that must measure faster winds has to put up with a shorter range.',
           meta: { kind: kind, py: '3e8 * ' + lam + ' / 100 / (8 * ' + v + ') / 1000' } });
       }
       const X = r.step(90, 230, 5), v = k / (X * 1000), f = 150000 / X;
       return num({ prompt: 'A Doppler radar works at a wavelength of ' + fx(lam, 1) + ' cm. It must show every echo out to ' + X + ' km in its true place, and sends out its pulses as often as that allows. Radio waves travel at ' + a7Light + '. What is the greatest speed, toward it or away from it, that it can then measure without folding? Answer in m/s to one decimal place.',
-        answer: v, dp: 1, tol: 0.1, unit: 'm/s', hints: ['Each pulse must have time to travel to the farthest echo and back before the next one leaves. How many pulses a second does that allow?', 'From ' + tex('r_\\mathrm{max} = c/(2\\,\\mathrm{PRF})') + ' find the pulse rate, then use ' + tex('v_\\mathrm{max} = \\mathrm{PRF}\\,\\lambda/4') + '.'],
+        answer: v, dp: 1, tol: 0.1, unit: 'm/s', hints: ['Each pulse must have time to travel to the farthest echo and back before the next one leaves. How many pulses a second does that allow?', 'From ' + tex('r_\\mathrm{max} = c/(2\\,\\mathrm{PRF})') + ' find the pulse rate, with one decimal, then use ' + tex('v_\\mathrm{max} = \\mathrm{PRF}\\,\\lambda/4') + '.'],
         why: tex('\\mathrm{PRF} = \\dfrac{3.00\\times10^8}{2 \\times ' + a7M(X * 1000) + '} = ' + a7M(roundTo(f, 1))) + ' pulses a second, and ' + tex('v_\\mathrm{max} = \\dfrac{' + a7M(roundTo(f, 1)) + ' \\times ' + fx(lam / 100, 3) + '}{4} = ' + fx(v, 1)) + ' m/s. ' + (v < 25 ? 'Many storms bring faster winds than this, so their speeds will fold.' : 'Only the strongest storms bring faster winds than this.'),
         meta: { kind: kind, py: '3e8 / ' + X + 'e3 * (' + lam + ' / 100) / 8' } });
     }
@@ -4017,12 +4020,12 @@
     if (kind === 'number density') {
       if (r.int(0, 2) === 0) {
         // the other way round, for a radical that is counted in molecules
-        const s = r.pick([['hydroxyl radicals', 'at noon over a tropical sea', [2, 9.5, 0.1], 1e6, [24, 30, 1]], ['hydroxyl radicals', 'at midday in a forest clearing', [1, 6, 0.1], 1e6, [16, 27, 1]], ['nitrate radicals', 'at night on a hillside above a city', [1.5, 9.5, 0.1], 1e8, [6, 20, 1]]]), N = r.step.apply(null, s[2]), T = r.step.apply(null, s[4]), air = a8Mol(p, T) * 6.022e23 / 1e6, y = N * s[3] / air * 1e12;
-        return num({ prompt: 'An instrument counts ' + tex(fx(N, 1) + '\\times10^{' + Math.round(Math.log10(s[3])) + '}') + ' ' + s[0] + ' in each cubic centimeter of air ' + s[1] + '. The air is at ' + a8C(T) + ' and ' + p + ' hPa. Use ' + a8Avo + ', ' + a8Base + '. What is their mixing ratio in ppt, that is, in parts per trillion (' + tex('10^{-12}') + ')? Answer to three significant figures.',
+        const s = r.pick([['hydroxyl radicals', 'at noon over a tropical sea', [2, 9.5, 0.1], 1e6, [24, 30, 1]], ['hydroxyl radicals', 'at midday in a forest clearing', [1, 6, 0.1], 1e6, [16, 27, 1]], ['nitrate radicals', 'at night on a hillside above a city', [1.5, 9.5, 0.1], 1e8, [6, 20, 1]]]), N = r.step.apply(null, s[2]), T = r.step.apply(null, s[4]), P = /sea/.test(s[1]) ? r.int(1006, 1016) : p, air = a8Mol(P, T) * 6.022e23 / 1e6, y = N * s[3] / air * 1e12;
+        return num({ prompt: 'An instrument counts ' + tex(fx(N, 1) + '\\times10^{' + Math.round(Math.log10(s[3])) + '}') + ' ' + s[0] + ' in each cubic centimeter of air ' + s[1] + '. The air is at ' + a8C(T) + ' and ' + P + ' hPa. Use ' + a8Avo + ', ' + a8Base + '. What is their mixing ratio in ppt, that is, in parts per trillion (' + tex('10^{-12}') + ')? Answer to three significant figures.',
           answer: y, sf: 3, unit: 'ppt', hints: ['Find how many molecules of all kinds a cubic centimeter of this air holds.', 'That is ' + tex('pN_\\mathrm{A}/(RT)') + ' for a cubic meter, which is a million cubic centimeters.'],
-          why: 'A cubic meter of the air holds ' + a8MolTex(p, T) + ', so a cubic centimeter holds ' + tex(fx(a8Mol(p, T), 2) + ' \\times 6.022\\times10^{23} \\times 10^{-6} = ' + tsg(air, 4)) + ' molecules. The share is ' + tex('\\dfrac{' + fx(N, 1) + '\\times10^{' + Math.round(Math.log10(s[3])) + '}}{' + tsg(air, 4) + '} = ' + tsg(y * 1e-12, 3)) + ', or ' + sg(y, 3) + ' ppt. ' +
+          why: 'A cubic meter of the air holds ' + a8MolTex(P, T) + ', so a cubic centimeter holds ' + tex(fx(a8Mol(P, T), 2) + ' \\times 6.022\\times10^{23} \\times 10^{-6} = ' + tsg(air, 4)) + ' molecules. The share is ' + tex('\\dfrac{' + fx(N, 1) + '\\times10^{' + Math.round(Math.log10(s[3])) + '}}{' + tsg(air, 4) + '} = ' + tsg(y * 1e-12, 3)) + ', or ' + sg(y, 3) + ' ppt. ' +
             (y < 1 ? 'Such traces suffice because each radical reacts within about a second and new ones keep forming.' : 'By day sunlight breaks these radicals up within seconds, so they gather only in the dark.'),
-          meta: { kind: kind, py: '1e12 * ' + N + ' * ' + s[3] + ' * 1e6 * 8.314 * (' + T + ' + 273.15) / (6.022e23 * ' + p + ' * 100)' } });
+          meta: { kind: kind, py: '1e12 * ' + N + ' * ' + s[3] + ' * 1e6 * 8.314 * (' + T + ' + 273.15) / (6.022e23 * ' + P + ' * 100)' } });
       }
       const air = a8Mol(p, t) * 6.022e23 / 1e6, N = x * 1e-9 * air;
       return num({ prompt: 'The air ' + g[2] + ' holds ' + x + ' ppb of ' + g[0] + ' by volume, which means ' + x + ' molecules in every billion. The air is at ' + a8C(t) + ' and ' + p + ' hPa. Use ' + a8Avo + ', ' + a8Base + '. What is the number density of the gas? Answer in molecules per cubic centimeter to three significant figures. Type a power of ten as 1.23e12.',
@@ -4031,7 +4034,7 @@
         meta: { kind: kind, py: '6.022e23 * ' + x + 'e-9 * ' + p + ' * 100 / (8.314 * (' + t + ' + 273.15) * 1e6)' } });
     }
     if (kind === 'two stations') {
-      const h = r.pick([['Harbor', 'Mountain hut', [1005, 1024], [16, 29], [690, 745], [-3, 9]], ['Valley floor', 'Summit', [945, 975], [12, 26], [715, 770], [-2, 10]], ['City at sea level', 'City on a high plateau', [1006, 1022], [14, 28], [745, 790], [6, 17]]]), gas = r.pick([a8Gases[0], a8Gases[1], a8Gases[3]]), q = gas[0] === 'carbon monoxide' ? r.step(80, 260, 5) : r.int(24, 70);
+      const h = r.pick([['Harbor', 'Mountain hut', [1005, 1024], [16, 29], [690, 745], [-3, 9]], ['Valley floor', 'Summit', [945, 975], [12, 26], [715, 770], [-2, 10]], ['City at sea level', 'City on a high plateau', [1006, 1022], [14, 28], [745, 790], [6, 17]]]), gas = r.pick(/City/.test(h[0]) ? [a8Gases[0], a8Gases[1], a8Gases[3]] : [a8Gases[0], a8Gases[3]]), q = gas[0] === 'carbon monoxide' ? r.step(80, 260, 5) : r.int(24, 70);
       const A = [[h[0], r.int(h[2][0], h[2][1]), r.int(h[3][0], h[3][1])], [h[1], r.int(h[4][0], h[4][1]), r.int(h[5][0], h[5][1])]].map(function (s) { const n = a8Mol(s[1], s[2]); return { name: s[0], p: s[1], t: s[2], n: n, c: n * q * gas[1] / 1000 }; });
       return tb({ prompt: 'Two stations measure the same mixing ratio of ' + gas[0] + ', ' + q + ' ppb by volume. The molar mass of ' + gas[0] + ' is ' + fx(gas[1], 1) + ' g/mol. Use ' + a8Base + '. Fill in how many moles of air a cubic meter holds at each station, to two decimal places, and the mass concentration of ' + gas[0] + ' in μg/m³, to one decimal place.',
         header: ['Station', 'Pressure (hPa)', 'Temperature (°C)', 'Air (mol/m³)', gas[0].charAt(0).toUpperCase() + gas[0].slice(1) + ' (μg/m³)'],
@@ -4041,12 +4044,12 @@
         meta: { kind: kind, py: '[v for p, t in [(' + A[0].p + ', ' + A[0].t + '), (' + A[1].p + ', ' + A[1].t + ')] for v in (p / (0.08314 * (t + 273.15)), ' + q + ' * ' + gas[1] + ' * p / (83.14 * (t + 273.15)))]' } });
     }
     // air that rises without mixing: its mixing ratio stays, its mass concentration falls; the wrong ones let the wrong quantity fall, both, or neither
-    const t1 = r.int(16, 32), up = r.pick([[850, 9], [800, 13], [700, 20], [600, 29]]), t2 = t1 - up[1] - r.int(-1, 2), p1 = r.pick([990, 1000, 1010]), k = up[0] * (t1 + 273.15) / (p1 * (t2 + 273.15)), gas = r.pick([a8Gases[0], a8Gases[3]]), q = gas[0] === 'ozone' ? r.int(48, 95) : r.step(180, 600, 10), c1 = a8Mol(p1, t1) * q * gas[1] / 1000, c2 = c1 * k;
+    const t1 = r.int(16, 32), up = r.pick([[850, 9], [800, 13], [700, 20], [600, 29]]), t2 = t1 - up[1] - r.int(-1, 2), p1 = r.pick([990, 1000, 1010]), k = roundTo(up[0] * (t1 + 273.15) / (p1 * (t2 + 273.15)), 3), gas = r.pick([a8Gases[0], a8Gases[3]]), q = gas[0] === 'ozone' ? r.int(48, 95) : r.step(180, 600, 10), c1 = roundTo(a8Mol(p1, t1) * q * gas[1] / 1000, 0), c2 = c1 * k;   // as printed
     const say = function (a, b) { return 'About ' + fx(a, 0) + ' ppb and ' + fx(b, 0) + ' μg/m³'; };
     return mc(r, { prompt: 'Near the ground the air is at ' + a8C(t1) + ' and ' + p1 + ' hPa. It holds ' + q + ' ppb of ' + gas[0] + ' by volume, which is ' + fx(c1, 0) + ' μg/m³ there. A thunderstorm lifts it to ' + up[0] + ' hPa, where it is at ' + a8C(t2) + '. On the way it neither mixes with other air nor loses any ' + gas[0] + '. Use ' + a8Zero + '. What does it hold up there?',
       right: say(q, c2), wrong: [say(q * k, c2), say(q, c1), say(q * k, c1)],
       hints: ['A mixing ratio compares molecules with molecules, and a mass concentration compares mass with volume. Which of them notices that the air expands?', 'The number of molecules in a cubic meter goes as ' + tex('p/T') + ', with the temperature in kelvins.'],
-      why: 'The molecules spread out together, so the mixing ratio stays at ' + q + ' ppb. Each cubic meter now holds ' + tex('\\dfrac{' + up[0] + '}{' + p1 + '} \\times \\dfrac{' + fx(t1 + 273.15, 2) + '}{' + fx(t2 + 273.15, 2) + '} = ' + fx(k, 3)) + ' of what it held, and ' + tex(fx(c1, 0) + ' \\times ' + fx(k, 3) + ' = ' + fx(roundTo(c1, 0) * k, 0)) + ' μg/m³. That is why air at different heights is compared by mixing ratio.',
+      why: 'The molecules spread out together, so the mixing ratio stays at ' + q + ' ppb. Each cubic meter now holds ' + tex('\\dfrac{' + up[0] + '}{' + p1 + '} \\times \\dfrac{' + fx(t1 + 273.15, 2) + '}{' + fx(t2 + 273.15, 2) + '} = ' + fx(k, 3)) + ' of what it held, and ' + tex(fx(c1, 0) + ' \\times ' + fx(k, 3) + ' = ' + fx(c2, 0)) + ' μg/m³. That is why air at different heights is compared by mixing ratio.',
       meta: { kind: kind } });
   };
   // three significant figures in text, with thousands marked instead of a power of ten
@@ -8033,6 +8036,8 @@
   const s10P = function (x, d) { return x < 0 ? '(' + fx(x, d) + ')' : fx(x, d); };
   const s10Edge = function (x, d) { const u = Math.abs(x) * Math.pow(10, d); return Math.abs(u - Math.floor(u) - 0.5); };
   const s10Two = function (x) { return Number(x.toPrecision(2)); };
+  // a product such as 18.1 x 1.5 in full: one decimal, or two where it has two
+  const s10Full = function (x) { return fx(x, Math.abs(10 * x - Math.round(10 * x)) < 1e-6 ? 1 : 2); };
   const S10W = 9.81;                                                        // unit weight of water, kN/m³, as the prompts print it
 
   // soils: [what it is, density of the grains (g/cm³), void ratio, share of the voids filled with water]
@@ -8086,7 +8091,7 @@
     const w = 100 * (M - Ms) / Ms, g0 = S10W * M / V, gd = S10W * Ms / V, Vv = V - Ms / rho, n = 100 * Vv / V, sat = 100 * (M - Ms) / Vv;
     if (sat > 99 || [w, g0, gd].some(function (x) { return s10Edge(x, 1) < 0.04; })) again();
     return tb({ prompt: r.pick(['A block of ', 'A core of ']) + s[0] + ' has a volume of ' + V + ' cm³ and a mass of ' + M + ' g. Dried in an oven, it has a mass of ' + Ms + ' g. Its grains have a density of ' + fx(rho, 2) + ' g/cm³ and water has 1.00 g/cm³. A density of 1 g/cm³ corresponds to a unit weight of 9.81 kN/m³. Fill in the worksheet, every number to one decimal place.',
-      header: ['Property', 'Value'], rows: [['Water content (%)', { v: w, dp: 1 }], ['Unit weight in the ground (kN/m³)', { v: g0, dp: 1 }], ['Dry unit weight (kN/m³)', { v: gd, dp: 1 }], ['Porosity (%)', { v: n, dp: 1, tol: 0.1 }], ['Degree of saturation (%)', { v: sat, dp: 1, tol: 0.1 }]],
+      header: ['Property', 'Value'], rows: [['Water content (%)', { v: w, dp: 1, tol: 0.1 }], ['Unit weight in the ground (kN/m³)', { v: g0, dp: 1, tol: 0.1 }], ['Dry unit weight (kN/m³)', { v: gd, dp: 1, tol: 0.1 }], ['Porosity (%)', { v: n, dp: 1, tol: 0.1 }], ['Degree of saturation (%)', { v: sat, dp: 1, tol: 0.1 }]],
       hints: ['Three volumes and masses settle everything: the grains, the water and the whole sample.', 'Water content compares the water with the dry mass, porosity compares the voids with the whole volume, and saturation compares the water with the voids.'],
       why: 'The water has a mass of ' + tex(M + ' - ' + Ms + ' = ' + (M - Ms)) + ' g and the grains a volume of ' + tex(Ms + '/' + fx(rho, 2) + ' = ' + fx(Ms / rho, 1)) + ' cm³, which leaves ' + fx(Vv, 1) + ' cm³ of voids. So ' + tex('w = ' + (M - Ms) + '/' + Ms + ' = ' + fx(w, 1) + '\\%') + ', ' + tex('\\gamma = 9.81 \\times ' + M + '/' + V + ' = ' + fx(g0, 1)) + ' and ' + tex('\\gamma_d = 9.81 \\times ' + Ms + '/' + V + ' = ' + fx(gd, 1)) + ' kN/m³, ' +
         tex('n = ' + fx(Vv, 1) + '/' + V + ' = ' + fx(n, 1) + '\\%') + ' and ' + tex('S = ' + (M - Ms) + '/' + fx(Vv, 1) + ' = ' + fx(sat, 1) + '\\%') + '. ' + (sat > 90 ? 'The voids are nearly full, as they are below a water table.' : sat > 65 ? 'Air still fills part of the voids, so the soil could take up more water.' : 'Much of the space between the grains holds air, so rain would make this soil a good deal heavier.'),
@@ -8114,7 +8119,7 @@
       const plus = function (x) { return 'It rises by ' + fx(x, 1) + ' kPa'; }, minus = function (x) { return 'It falls by ' + fx(x, 1) + ' kPa'; }, none = 'It does not change';
       const depth = r.int(6, 9) + ' m below the ';
       const c = r.pick([
-        ['The bed of a lake is clay that weighs G kN/m³. The lake rises by D m and stays there until the water in the clay has come to the same level of pressure. What happens to the vertical effective stress ' + depth + 'bed?', none, [plus(up), minus(up), plus(soil)],
+        ['The bed of a lake is clay that weighs G kN/m³. The lake rises by D m and stays there, and the pore pressures settle to match. What happens to the vertical effective stress ' + depth + 'bed?', none, [plus(up), minus(up), plus(soil)],
           'The extra water adds ' + tex('9.81 \\times D = U') + ' kPa to the total stress and the same to the pore pressure, so the difference between them stays as it was. A deeper lake does not press the grains of its bed together.'],
         ['New drains lower the water table in a clay plain by D m, and the pore pressures settle to match. The clay above the new water table stays full of water by capillarity, so all of it still weighs G kN/m³. What happens to the vertical effective stress ' + depth + 'ground, where the clay is still below the water table?', plus(up), [minus(up), none, plus(soil)],
           'The total stress stays the same, because the clay weighs what it did. The pore pressure falls by ' + tex('9.81 \\times D = U') + ' kPa, and the grains take up that much. This is how draining or pumping makes land sink.'],
@@ -8122,9 +8127,10 @@
           'The total stress stays the same, because the silt weighs what it did. The pore pressure rises by ' + tex('9.81 \\times D = U') + ' kPa, and the grains carry that much less. Wetter ground is weaker ground for this reason.'],
         ['A wide fill D m high that weighs G kN/m³ is placed in a few days on soft clay full of water. The water table stays at the top of the clay. What happens to the vertical effective stress in the middle of the thick clay in those few days?', none, [plus(soil), plus(net), minus(soil)],
           'The fill adds ' + tex('G \\times D = A') + ' kPa to the total stress, but the water cannot leave the clay in a few days, so the pore pressure takes the whole load at first. The grains take it over slowly, as the water drains.'],
-        ['A wide fill D m high that weighs G kN/m³ was placed on soft clay years ago, and the extra pore pressure has long since drained away. The water table stays at the top of the clay. How did the vertical effective stress in the clay change from before the fill to now?', plus(soil), [none, plus(net), minus(soil)],
+        ['A wide fill D m high that weighs G kN/m³ was placed on soft clay years ago, and the extra pore pressure has long since drained away. The water table stays at the top of the clay. How does the vertical effective stress in the clay change from before the fill to now?', plus(soil), [none, plus(net), minus(soil)],
           'The fill adds ' + tex('G \\times D = A') + ' kPa to the total stress. The pore pressure is back where it was, so the grains carry all of the load. The fill stands above the water table, so its full weight counts.']
       ]);
+      if (d > 3 && / in a few days on soft clay/.test(c[0])) again();                                             // a higher fill would break through soft clay
       const put = function (s) { return s.replace(/\bD\b/g, fx(d, 1)).replace(/\bG\b/g, fx(g, 1)).replace(/\bU\b/g, fx(up, 1)).replace(/\bA\b(?=\$)/g, fx(soil, 1)); };
       return mc(r, { prompt: put(c[0]) + ' Water weighs 9.81 kN/m³.', right: c[1], wrong: c[2],
         hints: ['Ask separately what happens to the total stress and what happens to the pore pressure.', 'The effective stress is the total stress minus the pore pressure.'],
@@ -8167,8 +8173,8 @@
     const law = tex("S = \\dfrac{C_c H}{1 + e_0}\\log_{10}\\dfrac{\\sigma'_1}{\\sigma'_0}");
     if (kind === 'compression index') {
       const s = r.pick([[50, 100], [50, 200], [100, 200], [100, 400], [200, 400], [80, 320], [150, 300], [100, 300]]), e1 = roundTo(e0 + r.step(-0.04, 0.04, 0.001), 3), e2 = roundTo(e1 - Cc * Math.log10(s[1] / s[0]), 3), k = (e1 - e2) / Math.log10(s[1] / s[0]);
-      return num({ prompt: 'A sample of ' + r.pick(['soft lake clay', 'soft marine clay']) + ' is loaded in a consolidation test beyond any stress it has carried before. Its void ratio comes to rest at ' + fx(e1, 3) + ' under ' + s[0] + ' kPa and at ' + fx(e2, 3) + ' under ' + s[1] + ' kPa. What is its compression index? Answer to two decimal places.',
-        answer: k, dp: 2, unit: '', hints: ['Plotted against the logarithm of the stress, the void ratio of such a clay falls along a straight line. The index is its slope.', tex('C_c = \\dfrac{e_1 - e_2}{\\log_{10}(\\sigma_2/\\sigma_1)}') + '.'],
+      return num({ prompt: 'A sample of ' + r.pick(['soft lake clay', 'soft marine clay']) + ' is loaded in an oedometer beyond any stress it has carried before. Its void ratio comes to rest at ' + fx(e1, 3) + ' under ' + s[0] + ' kPa and at ' + fx(e2, 3) + ' under ' + s[1] + ' kPa. What is its compression index? Answer to two decimal places.',
+        answer: k, dp: 2, unit: '', hints: ['Plotted against the logarithm of the stress, the void ratio of such a clay falls along a straight line. The index is its slope.', tex("C_c = \\dfrac{e_1 - e_2}{\\log_{10}(\\sigma'_2/\\sigma'_1)}") + '.'],
         why: tex('C_c = \\dfrac{' + fx(e1, 3) + ' - ' + fx(e2, 3) + '}{\\log_{10}(' + s[1] + '/' + s[0] + ')} = \\dfrac{' + fx(e1 - e2, 3) + '}{' + fx(Math.log10(s[1] / s[0]), 3) + '} = ' + fx(k, 2)) + '. The index is the loss of void ratio for a tenfold rise in stress, and here the stress rose only ' + (s[1] / s[0] === 2 ? 'twofold' : s[1] / s[0] === 3 ? 'threefold' : 'fourfold') + '.',
         meta: { kind: kind, py: '(' + e1 + ' - ' + e2 + ') * math.log(10) / math.log(' + s[1] + ' / ' + s[0] + ')' } });
     }
@@ -8194,18 +8200,18 @@
         why: tex(S1 + ' \\times \\dfrac{\\log_{10}(' + (s0 + 2 * ds) + '/' + (s0 + ds) + ')}{\\log_{10}(' + (s0 + ds) + '/' + s0 + ')} = ' + S1 + ' \\times \\dfrac{' + fx(f2, 3) + '}{' + fx(f1, 3) + '} = ' + vals[0]) + ' mm. Clay stiffens as it is squeezed, so an equal load adds less each time.',
         meta: { kind: kind } });
     }
-    const clay = function (what) { return what + ' stands on a layer of clay ' + fx(H, 1) + ' m thick. At the middle of the clay the effective stress is ' + s0 + ' kPa, the most it has ever been. The clay has a void ratio of ' + fx(e0, 2) + ' and a compression index of ' + fx(Cc, 2) + '. '; };
+    const clay = function (what) { return what + ' on a layer of clay ' + fx(H, 1) + ' m thick. At the middle of the clay the effective stress is ' + s0 + ' kPa, the most it has ever been. The clay has a void ratio of ' + fx(e0, 2) + ' and a compression index of ' + fx(Cc, 2) + '. '; };
     if (kind === 'allowable load') {
       const S = r.pick([25, 30, 40, 50, 60, 75, 80, 100, 120]), x = S * (1 + e0) / (1000 * Cc * H), add = s0 * (Math.pow(10, x) - 1);
       if (add < 10 || add > 95) again();
-      return num({ prompt: clay(r.pick(['A site for a warehouse', 'A site for a water tank'])) + 'The ' + 'layer may settle by no more than ' + S + ' mm. How much stress can be added at the middle of the clay? Answer in kPa, to the nearest kilopascal.',
+      return num({ prompt: clay(r.pick(['The site for a warehouse lies', 'The site for a water tank lies'])) + 'The ' + 'layer may settle by no more than ' + S + ' mm. How much stress can be added at the middle of the clay? Answer in kPa, to the nearest kilopascal.',
         answer: add, dp: 0, tol: 1, unit: 'kPa', hints: ['Put the greatest settlement into the settlement equation. The final stress is then the only unknown.', 'From ' + law + ' find the logarithm first, then raise 10 to it.'],
         why: tex("\\log_{10}\\dfrac{\\sigma'_1}{\\sigma'_0} = \\dfrac{" + fx(S / 1000, 3) + ' \\times (1 + ' + fx(e0, 2) + ')}{' + fx(Cc, 2) + ' \\times ' + fx(H, 1) + '} = ' + fx(x, 4)) + ', so ' + tex("\\sigma'_1 = " + s0 + ' \\times 10^{' + fx(x, 4) + '} = ' + fx(s0 + add, 1)) + ' kPa, and ' + tex(fx(s0 + add, 1) + ' - ' + s0 + ' = ' + fx(add, 0)) + ' kPa can be added. A fill that weighs 20 kN/m³ would do that at a height of only ' + fx(add / 20, 1) + ' m.',
         meta: { kind: kind, py: 'earth.solve(lambda d: 1000 * ' + Cc + ' * ' + H + ' / (1 + ' + e0 + ') * math.log10((' + s0 + ' + d) / ' + s0 + ') - ' + S + ', 0, 2000)' } });
     }
     const ds = r.step(20, 90, 5), S = 1000 * Cc * H / (1 + e0) * Math.log10((s0 + ds) / s0);
     if (ds > 1.4 * s0 || S < 60) again();
-    return num({ prompt: clay(r.pick(['A new road fill', 'A new housing estate', 'A new grain store'])) + 'The new load adds ' + ds + ' kPa there. How much will the clay settle in the end? Answer in millimeters to three significant figures.',
+    return num({ prompt: clay(r.pick(['A new road fill lies', 'A new apartment building stands', 'A new warehouse stands'])) + 'The new load adds ' + ds + ' kPa there. How much will the clay settle in the end? Answer in millimeters to three significant figures.',
       answer: S, sf: 3, unit: 'mm', hints: ['The stress has never been higher, so the clay follows its compression index all the way from the initial to the final stress.', law + ', where ' + tex("\\sigma'_1") + ' is the final stress, not the added one.'],
       why: tex('S = \\dfrac{' + fx(Cc, 2) + ' \\times ' + fx(1000 * H, 0) + '}{1 + ' + fx(e0, 2) + '}\\log_{10}\\dfrac{' + s0 + ' + ' + ds + '}{' + s0 + '} = ' + fx(1000 * Cc * H / (1 + e0), 0) + ' \\times ' + fx(Math.log10((s0 + ds) / s0), 4) + ' = ' + fx(S, S < 100 ? 1 : 0)) + ' mm. Most of it comes slowly, over months or years, as water is squeezed out of the clay.',
       meta: { kind: kind, py: Cc + ' * ' + H + ' * 1e3 * math.log(1 + ' + ds + ' / ' + s0 + ') / math.log(10) / (1 + ' + e0 + ')' } });
@@ -8225,19 +8231,19 @@
       if (phi < 20 || phi > 38) again();
       return num({ prompt: 'After ' + r.pick(['a week of rain', 'a quick thaw']) + ' a long, even slope of ' + b + '° slid on a surface parallel to the ground and ' + fx(z, 1) + ' m below it, measured straight down. Water was seeping parallel to the slope and ' + (full ? 'filled the soil to the ground surface' : 'stood ' + fx(h, 1) + ' m above that surface') + '. The soil weighs ' + fx(g, 1) + ' kN/m³ throughout, and water 9.81 kN/m³. If the soil had no cohesion, what was its friction angle on that surface, in terms of effective stress? Answer in degrees to one decimal place.',
         answer: phi, dp: 1, tol: 0.1, unit: 'degrees', hints: ['At the moment of sliding the factor of safety was 1.', 'With ' + tex("c' = 0") + ' and ' + tex('F = 1') + ', ' + tex("(\\gamma z - \\gamma_w h)\\tan\\varphi' = \\gamma z\\tan\\beta") + ', where ' + tex('h') + ' is the height of the water above the surface.'],
-        why: tex("\\tan\\varphi' = \\dfrac{" + fx(g * z, 1) + ' \\times \\tan ' + b + '^\\circ}{' + fx(g * z, 1) + ' - 9.81 \\times ' + fx(h, 1) + '} = ' + fx(t, 3)) + ', so ' + tex("\\varphi' = " + fx(phi, 1) + '^\\circ') + '. Without water the same soil would stand at any slope up to that angle; with it, the slope failed at ' + b + '°.',
+        why: tex("\\tan\\varphi' = \\dfrac{" + s10Full(g * z) + ' \\times \\tan ' + b + '^\\circ}{' + s10Full(g * z) + ' - 9.81 \\times ' + fx(h, 1) + '} = ' + fx(t, 4)) + ', so ' + tex("\\varphi' = " + fx(phi, 1) + '^\\circ') + '. Without water the same soil would stand at any slope up to that angle; with it, the slope failed at ' + b + '°.',
         meta: { kind: kind, py: 'earth.solve(lambda p: earth.infinite_slope(0, p, ' + g + ', ' + z + ', ' + b + ', ' + h + ' / ' + z + ') - 1, 1, 80)' } });
     }
     const q = r.pick(s10Slopes), c = r.step.apply(null, q[1]), phi = r.step.apply(null, q[2]), g = r.step.apply(null, q[3]), z = r.step.apply(null, q[4]), b = r.step.apply(null, q[5]), rad = E().rad, C2 = Math.pow(Math.cos(rad(b)), 2), tp = Math.tan(rad(phi)), drive = g * z * Math.sin(rad(b)) * Math.cos(rad(b));
     const F = function (h) { return (c + (g * z - S10W * h) * C2 * tp) / drive; }, dry = F(0);
     const site = q[0] + ' slopes at ' + b + '°. A weak surface runs parallel to the ground, ' + fx(z, 1) + ' m below it, measured straight down. The soil weighs ' + fx(g, 1) + ' kN/m³ throughout. On the weak surface it has a cohesion of ' + fx(c, 1) + ' kPa and a friction angle of ' + phi + '°, both in terms of effective stress. Water weighs 9.81 kN/m³. ';
-    const pull = tex('\\gamma z\\sin\\beta\\cos\\beta = ' + fx(g * z, 1) + ' \\times \\sin ' + b + '^\\circ \\times \\cos ' + b + '^\\circ = ' + fx(drive, 2));
+    const pull = tex('\\gamma z\\sin\\beta\\cos\\beta = ' + s10Full(g * z) + ' \\times \\sin ' + b + '^\\circ \\times \\cos ' + b + '^\\circ = ' + fx(drive, 2));
     if (kind === 'critical water') {
       const h = (c + g * z * C2 * tp - drive) / (S10W * C2 * tp), share = Math.round(100 * h / z);
       if (dry < 1.08 || h < 0.3 || h > z - 0.2) again();
       return num({ prompt: site + 'After rain, water collects on the weak surface and seeps parallel to the slope. How high above the weak surface can it stand before the factor of safety falls to 1? Answer in meters, measured straight up, to one decimal place.',
         answer: h, dp: 1, tol: 0.1, unit: 'm', hints: ['When the factor of safety is 1, the strength on the weak surface equals the stress that drives the slide.', law + '. Set ' + tex('F = 1') + ' and solve for ' + tex('h') + '.'],
-        why: 'The driving stress is ' + pull + ' kPa. Dry, the strength is ' + tex(fx(c, 1) + ' + ' + fx(g * z, 1) + ' \\times \\cos^2 ' + b + '^\\circ \\times \\tan ' + phi + '^\\circ = ' + fx(c + g * z * C2 * tp, 2)) + ' kPa. Each meter of water takes away ' + tex('9.81 \\times \\cos^2 ' + b + '^\\circ \\times \\tan ' + phi + '^\\circ = ' + fx(S10W * C2 * tp, 2)) + ' kPa, so ' + tex('h = \\dfrac{' + fx(c + g * z * C2 * tp, 2) + ' - ' + fx(drive, 2) + '}{' + fx(S10W * C2 * tp, 2) + '} = ' + fx(h, 1)) + ' m. ' +
+        why: 'The driving stress is ' + pull + ' kPa. Dry, the strength is ' + tex(fx(c, 1) + ' + ' + s10Full(g * z) + ' \\times \\cos^2 ' + b + '^\\circ \\times \\tan ' + phi + '^\\circ = ' + fx(c + g * z * C2 * tp, 2)) + ' kPa. Each meter of water takes away ' + tex('9.81 \\times \\cos^2 ' + b + '^\\circ \\times \\tan ' + phi + '^\\circ = ' + fx(S10W * C2 * tp, 2)) + ' kPa, so ' + tex('h = \\dfrac{' + fx(c + g * z * C2 * tp, 2) + ' - ' + fx(drive, 2) + '}{' + fx(S10W * C2 * tp, 2) + '} = ' + fx(h, 1)) + ' m. ' +
           (share <= 65 ? 'The slope would slide with only ' + share + '% of the soil full of water.' : 'It takes a soil that is ' + share + '% full of water to set this slope moving.'),
         meta: { kind: kind, py: z + ' * earth.solve(lambda m: earth.infinite_slope(' + c + ', ' + phi + ', ' + g + ', ' + z + ', ' + b + ', m) - 1, 0, 1)' } });
     }
@@ -8249,7 +8255,7 @@
         rows: [['0', '0', { v: fs[0], dp: 2, tol: 0.01 }], [String(roundTo(hs[0], 2)), { v: u[0], dp: 2, tol: 0.01 }, { v: fs[1], dp: 2, tol: 0.01 }], [String(hs[1]), { v: u[1], dp: 2, tol: 0.01 }, { v: fs[2], dp: 2, tol: 0.01 }]],
         hints: ['With seepage parallel to the slope the pore pressure on the weak surface is ' + tex('u = \\gamma_w h\\cos^2\\beta') + '. It is taken from the stress that presses the soil together, not from the stress that drives the slide.', law + '.'],
         why: 'The driving stress is ' + pull + ' kPa in all three cases. Full of water, the soil has ' + tex('u = 9.81 \\times ' + fx(z, 1) + ' \\times \\cos^2 ' + b + '^\\circ = ' + fx(u[1], 2)) + ' kPa on the weak surface, and ' + tex('F = \\dfrac{' + fx(c, 1) + ' + (' + fx(g * z * C2, 2) + ' - ' + fx(u[1], 2) + ')\\tan ' + phi + '^\\circ}{' + fx(drive, 2) + '} = ' + fx(fs[2], 2)) + ', against ' + fx(fs[0], 2) + ' when dry. ' +
-          (fs[2] < 0.995 ? 'Below 1 the slope slides, and nothing but the water has changed.' : 'Nothing but the water has changed, and it has used up most of the margin or a good part of it.'),
+          (fs[2] < 0.995 ? 'Below 1 the slope slides, and nothing but the water has changed.' : 'Nothing but the water has changed, and it has used up ' + ((fs[0] - fs[2]) / (fs[0] - 1) > 0.6 ? 'most' : 'a good part') + ' of the margin.'),
         meta: { kind: kind, py: '[' + ['earth.infinite_slope(' + [c, phi, g, z, b, 0].join(', ') + ')'].concat([0.5, 1].map(function (m) { return '9.81 * ' + m + ' * ' + z + ' * (1 + math.cos(math.radians(2 * ' + b + '))) / 2, earth.infinite_slope(' + [c, phi, g, z, b, m].join(', ') + ')'; })).join(', ') + ']' } });
     }
     const h = r.step(0.5, z, 0.5), wet = F(h);
@@ -8263,13 +8269,13 @@
       return mc(r, { prompt: site + 'In the wet season water seeping parallel to the slope stands ' + fx(h, 1) + ' m above the weak surface. A local rule asks for a factor of safety of at least ' + fx(rule, 2) + ' in the wet season. Does the slope meet it?',
         right: say(vals[0]), wrong: vals.slice(1).map(say),
         hints: ['Water adds no strength. It carries part of the weight that would press the soil together on the weak surface.', law + '.'],
-        why: tex('F = \\dfrac{' + fx(c, 1) + ' + (' + fx(g * z, 1) + ' - 9.81 \\times ' + fx(h, 1) + ')\\cos^2 ' + b + '^\\circ\\tan ' + phi + '^\\circ}{' + fx(g * z, 1) + '\\sin ' + b + '^\\circ\\cos ' + b + '^\\circ} = ' + fx(wet, 2)) + '. Leaving out the water would give ' + fx(dry, 2) + ', and taking its weight from the driving stress as well would give ' + fx(buoyant, 2) + '.',
+        why: tex('F = \\dfrac{' + fx(c, 1) + ' + (' + s10Full(g * z) + ' - 9.81 \\times ' + fx(h, 1) + ')\\cos^2 ' + b + '^\\circ\\tan ' + phi + '^\\circ}{' + s10Full(g * z) + '\\sin ' + b + '^\\circ\\cos ' + b + '^\\circ} = ' + fx(wet, 2)) + '. Leaving out the water would give ' + fx(dry, 2) + ', and taking its weight from the driving stress as well would give ' + fx(buoyant, 2) + '.',
         meta: { kind: kind } });
     }
     if (h > z - 0.5 || wet < 0.85 || wet > 2.4 || dry - wet < 0.08) again();
     return num({ prompt: site + 'Water seeping parallel to the slope stands ' + fx(h, 1) + ' m above the weak surface. What is the factor of safety against sliding? Answer to two decimal places.',
       answer: wet, dp: 2, tol: 0.01, unit: '', hints: ['Compare the strength of the soil on the weak surface with the stress that the weight of the soil sets up along it. Water takes away from the first and not from the second.', law + '.'],
-      why: 'The driving stress is ' + pull + ' kPa. The strength is ' + tex(fx(c, 1) + ' + (' + fx(g * z, 1) + ' - 9.81 \\times ' + fx(h, 1) + ') \\times \\cos^2 ' + b + '^\\circ \\times \\tan ' + phi + '^\\circ = ' + fx(wet * drive, 2)) + ' kPa, so ' + tex('F = ' + fx(wet * drive, 2) + '/' + fx(drive, 2) + ' = ' + fx(wet, 2)) + '. ' +
+      why: 'The driving stress is ' + pull + ' kPa. The strength is ' + tex(fx(c, 1) + ' + (' + s10Full(g * z) + ' - 9.81 \\times ' + fx(h, 1) + ') \\times \\cos^2 ' + b + '^\\circ \\times \\tan ' + phi + '^\\circ = ' + fx(wet * drive, 2)) + ' kPa, so ' + tex('F = ' + fx(wet * drive, 2) + '/' + fx(drive, 2) + ' = ' + fx(wet, 2)) + '. ' +
         (wet < 0.995 ? 'Below 1 the soil cannot hold, and such a slope would already be moving.' : wet < 1.25 ? 'It stands with little to spare, and more water could use up the margin.' : 'Without the water the same slope would have ' + fx(dry, 2) + '.'),
       meta: { kind: kind, py: 'earth.infinite_slope(' + [c, phi, g, z, b, h + ' / ' + z].join(', ') + ')' } });
   };

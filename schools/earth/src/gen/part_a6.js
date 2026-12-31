@@ -34,7 +34,7 @@
     if (kind === 'bulk shear') {
       const strong = r.int(0, 3) > 0, all = a6Hodo(r, strong), W = [all[0], all[1], all[3], all[4]], H = [0, 1, 3, 6], top = r.pick([3, 3, 2]), d = [W[top][0] - W[0][0], W[top][1] - W[0][1]], S = Math.hypot(d[0], d[1]), v0 = Math.hypot(W[0][0], W[0][1]), v1 = Math.hypot(W[top][0], W[top][1]);
       if (S < 4 || Math.abs(S - 20) < 0.6 || Math.abs(S - 10) < 0.6 || Math.abs(S - Math.abs(v1 - v0)) < 0.5) again();
-      return num({ prompt: 'A balloon sent up ' + (strong ? r.pick(['ahead of a dry line in spring', 'in the warm air ahead of a cold front']) : r.pick(['on a still summer afternoon', 'in warm air far from any front'])) + ' measures the wind at four heights:' + a6Table(H, W) + a6Uv + ' How large is the bulk shear from the ground to ' + H[top] + ' km? Answer in m/s to one decimal place.',
+      return num({ prompt: 'A balloon sent up ' + (strong ? r.pick(['ahead of a dryline in spring', 'in the warm air ahead of a cold front']) : r.pick(['on a still summer afternoon', 'in warm air far from any front'])) + ' measures the wind at four heights:' + a6Table(H, W) + a6Uv + ' How large is the bulk shear from the ground to ' + H[top] + ' km? Answer in m/s to one decimal place.',
         answer: S, dp: 1, unit: 'm/s', hints: ['The shear is a vector: the wind at the top of the layer minus the wind at the ground. The heights in between do not enter.', 'Subtract ' + tex('u') + ' from ' + tex('u') + ' and ' + tex('v') + ' from ' + tex('v') + ', then take the length of the arrow that is left.'],
         why: tex('\\sqrt{(' + W[top][0] + (W[0][0] < 0 ? ' + ' : ' - ') + Math.abs(W[0][0]) + ')^2 + (' + W[top][1] + ' - ' + W[0][1] + ')^2} = \\sqrt{' + a6P(d[0]) + '^2 + ' + a6P(d[1]) + '^2} = ' + fx(S, 1)) + ' m/s. ' +
           (top !== 3 ? 'The difference of the two speeds, ' + fx(Math.abs(v1 - v0), 1) + ' m/s, would leave out the turning of the wind.' : S >= 20 ? 'Shear of about 20 m/s or more over 6 km favors supercells where the air is unstable enough.' : S >= 10 ? 'Shear of 10 to 20 m/s over 6 km tends to gather storms into clusters and lines.' : 'With less than about 10 m/s over 6 km, storms tend to be short-lived.'),
@@ -83,6 +83,8 @@
   };
 
   const a6Ring = ['a hurricane over warm water', 'a mature hurricane', 'a hurricane that nears a chain of islands'];
+  // the strongest wind that a large hurricane has at R km from its center: about 36 m/s at 120 km, 24 at 250 and 20 at 340
+  const a6Far = function (R) { return 36 * Math.pow(120 / R, 0.55); };
   // the Coriolis parameter as the prompts print it, in units of 10^-5 per second to one decimal place
   const a6F = function (lat) { return roundTo(2 * 7.292 * Math.sin(E().rad(lat)), 1); };
   G['A6-11'] = function (r) {
@@ -98,7 +100,7 @@
     }
     if (kind === 'wind far from the eye') {
       const lat = r.int(13, 31), f = a6F(lat), R = r.step(120, 340, 10), V0 = r.int(14, 32), dp = roundTo(rho * (V0 * V0 / (R * 1000) + f * 1e-5 * V0) * 1000, 1), G0 = dp * 100 / 1e5 / rho, h = f * 1e-5 * R * 1000 / 2, V = -h + Math.sqrt(h * h + R * 1000 * G0), Vc = Math.sqrt(R * 1000 * G0);
-      if (Vc - V < 2 || dp < 1.5) again();
+      if (Vc - V < 2 || dp < 1.5 || V0 > a6Far(R)) again();
       return num({ prompt: 'At latitude ' + lat + '° N, ' + R + ' km from the center of ' + r.pick(a6Ring) + ', the pressure rises outward by ' + fx(dp, 1) + ' hPa in 100 km. The air has a density of ' + fx(rho, 2) + ' kg/m³, the Coriolis parameter is ' + tex('f = ' + fx(f, 1) + '\\times10^{-5}\\ \\mathrm{s^{-1}}') + ', and 1 hPa is 100 Pa. How fast is the gradient wind there? Answer in m/s to one decimal place.',
         answer: V, dp: 1, tol: 0.1, unit: 'm/s', hints: ['This far out the Coriolis force is no longer small. It pulls outward together with the centrifugal force.', tex('\\dfrac{V^2}{r} + fV = \\dfrac{1}{\\rho}\\,\\dfrac{\\Delta p}{\\Delta r}') + ' is a quadratic equation for ' + tex('V') + '. Only its positive root makes sense.'],
         why: 'The pressure gradient pulls the air inward at ' + tex('\\dfrac{' + a6M(Math.round(dp * 100)) + '}{' + fx(rho, 2) + ' \\times 100{,}000} = ' + tsg(G0, 4)) + ' m/s², and ' + tex('fr/2 = ' + fx(h, 2)) + ' m/s. So ' + tex('V = -' + fx(h, 2) + ' + \\sqrt{' + fx(h, 2) + '^2 + ' + a6M(R * 1000) + ' \\times ' + tsg(G0, 4) + '} = ' + fx(V, 1)) + ' m/s. Cyclostrophic balance, without ' + tex('f') + ', would give ' + fx(Vc, 1) + ' m/s, which is too much.',
@@ -114,7 +116,7 @@
     }
     if (kind === 'two rings') {
       const lat = r.int(12, 30), f = a6F(lat), A = [[r.int(20, 48), r.int(38, 68)], [r.step(180, 380, 10), r.int(12, 26)]].map(function (x) { const c = x[1] * x[1] / x[0], k = f * x[1] / 100; return { R: x[0], V: x[1], c: c, k: k, q: c / k }; });
-      if (A[1].q > 4 || A[0].q < 12) again();
+      if (A[1].q > 4 || A[0].q < 12 || A[1].V > a6Far(A[1].R)) again();
       return tb({ prompt: 'A hurricane stands at latitude ' + lat + '° N, where the Coriolis parameter is ' + tex('f = ' + fx(f, 1) + '\\times10^{-5}\\ \\mathrm{s^{-1}}') + '. The table gives the wind at two distances from its center. Fill in the centrifugal acceleration ' + tex('V^2/r') + ' and the Coriolis acceleration ' + tex('fV') + ' in thousandths of a m/s², to two decimal places, and the ratio of the first to the second, to one decimal place.',
         header: ['Distance (km)', 'Wind (m/s)', 'Centrifugal (10⁻³ m/s²)', 'Coriolis (10⁻³ m/s²)', 'Centrifugal over Coriolis'],
         rows: A.map(function (a) { return [String(a.R), String(a.V), a6Cell(a.c, 2), a6Cell(a.k, 2), a6Cell(a.q, 1, roundTo(a.c, 2) / roundTo(a.k, 2))]; }),
@@ -158,7 +160,7 @@
     if (kind === 'time left') {
       const s = r.pick(['an island', 'a harbor town', 'a low stretch of coast']), c = r.step(3.5, 9.5, 0.1), D = r.step(380, 980, 10), R = r.step(140, 340, 10), t = (D - R) / (3.6 * c);
       if (D - R < 180) again();
-      return num({ prompt: 'The center of a hurricane is ' + D + ' km from ' + s + ' and heads straight for it at ' + fx(c, 1) + ' m/s. Winds of tropical storm strength reach ' + R + ' km ahead of the center. If nothing about the storm changes, in how many hours do these winds arrive? Answer to one decimal place.',
+      return num({ prompt: 'The center of a hurricane is ' + D + ' km from ' + s + ' and heads straight for it at ' + fx(c, 1) + ' m/s. Winds of tropical storm strength reach ' + R + ' km ahead of the center. If nothing about the storm changes, in how many hours do these winds arrive? Round only at the end, and answer to one decimal place.',
         answer: t, dp: 1, unit: 'hours', hints: ['The wind arrives before the center does. How far does the storm still have to move?', 'One meter per second is 3.6 km/h.'],
         why: 'The edge of the strong wind has ' + tex(D + ' - ' + R + ' = ' + (D - R)) + ' km to go at ' + tex(fx(c, 1) + ' \\times 3.6 = ' + fx(3.6 * c, 2)) + ' km/h, which takes ' + tex((D - R) + '/' + fx(3.6 * c, 2) + ' = ' + fx(t, 1)) + ' h. The center needs ' + fx(D / (3.6 * c), 1) + ' h, but work out of doors must be finished before the wind comes, not before the eye does.',
         meta: { kind: kind, py: D + ' / (3.6 * ' + c + ') - ' + R + ' / (3.6 * ' + c + ')' } });
@@ -166,8 +168,8 @@
     if (kind === 'two sides') {
       const south = r.int(0, 2) === 0, V = r.int(36, 62), c = r.int(3, 12), k = r.pick([0.0024, 0.0026, 0.0028]), hi = V + c, lo = V - c, way = south ? r.pick(['south', 'southwest', 'west']) : r.pick(['north', 'northwest', 'west', 'northeast']);
       const right = south ? lo : hi, left = south ? hi : lo, S = function (v) { return k * v * v; };
-      return tb({ prompt: 'A tropical cyclone in the ' + (south ? 'Southern' : 'Northern') + ' Hemisphere moves ' + way + ' at ' + c + ' m/s. Around its center the air circles at ' + V + ' m/s, measured by someone who moves along with the storm. Suppose that the whole forward speed adds to the wind on one side of the track and takes away from it on the other. The stress on the sea is ' + tex(fx(k, 4) + '\\,V^2') +
-          ' N/m², with the wind over the water in m/s. Right and left are meant for someone who looks the way the storm moves. Fill in the winds over the water to the nearest whole number and the stresses to two decimal places.',
+      return tb({ prompt: 'A tropical cyclone in the ' + (south ? 'Southern' : 'Northern') + ' Hemisphere moves ' + way + ' at ' + c + ' m/s. Around its center the air circles at ' + V + ' m/s, measured by someone who moves along with the storm. Suppose that the whole forward speed adds to the wind on one side of the track and takes away from it on the other. The stress on the sea is ' + tex(fx(k, 4) + '\\,U^2') +
+          ' N/m², with ' + tex('U') + ' the wind over the water in m/s. Right and left are meant for someone who looks the way the storm moves. Fill in the winds over the water to the nearest whole number and the stresses to two decimal places.',
         header: ['Side of the track', 'Wind over the water (m/s)', 'Stress on the water (N/m²)'], rows: [['Right', a6Cell(right, 0), a6Cell(S(right), 2)], ['Left', a6Cell(left, 0), a6Cell(S(left), 2)]],
         hints: ['Which way does the air turn around a low in this hemisphere? On one side it blows the way the storm moves.', 'Seen from above, air circles a low counterclockwise in the Northern Hemisphere and clockwise in the Southern.'],
         why: 'In the ' + (south ? 'Southern' : 'Northern') + ' Hemisphere the air circles a low ' + (south ? 'clockwise' : 'counterclockwise') + ', so on the ' + (south ? 'left' : 'right') + ' it blows the way the storm moves: ' + tex(V + ' + ' + c + ' = ' + hi) + ' m/s there and ' + tex(V + ' - ' + c + ' = ' + lo) + ' m/s on the other side. The stresses are ' + tex(fx(k, 4) + ' \\times ' + hi + '^2 = ' + fx(S(hi), 2)) + ' and ' + tex(fx(k, 4) + ' \\times ' + lo + '^2 = ' + fx(S(lo), 2)) +

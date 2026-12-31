@@ -26,6 +26,7 @@ def main(codes):
             words = re.sub(r'(?s)```.*?```', ' ', text)
             used = {}
             for m in [m for row in words.split('\n') for m in re.findall(r'\$\$?([^$]+)\$', row.replace('\\$', ' '))]:
+                m = re.sub(r'\\(?:mathrm|text|operatorname)\{([A-Z])\}', r' \1 ', m)      # one capital stays: radicals A and B beside stretches A and B
                 m = re.sub(r'\\(?:mathrm|text|operatorname)\{[^{}]*\}', ' ', m)
                 m = re.sub(r'\\[A-Za-z]+', ' ', m)
                 m = re.sub(r'_(?:\{[^{}]*\}|.)', ' ', m)

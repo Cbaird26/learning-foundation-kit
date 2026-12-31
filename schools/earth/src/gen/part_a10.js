@@ -98,7 +98,7 @@
   const a10Law = tex('k = 0.251\\,U^2\\sqrt{660/Sc}') + ' in cm/h, with the wind speed ' + tex('U') + ' in m/s', a10Per = 'mmol/m² per day';
   // [where, temperatures, µatm in the water, wind in m/s]: a bloom draws the gas down, water from below brings it up
   const a10Skins = [['In a cold sea, where plankton bloom in spring,', [5, 10], [240, 370, 5], [5, 11, 0.5]], ['Near the equator, where water from below comes up and warms in the sun,', [25], [465, 560, 5], [4, 8, 0.5]],
-    ['Off a coast where deep water has just come up', [15], [520, 700, 10], [5, 9, 0.5]], ['In the middle latitudes in winter, while the sea cools,', [10, 15], [330, 390, 5], [7, 13, 0.5]]];
+    ['Off a coast where deep water has just come up,', [15], [520, 700, 10], [5, 9, 0.5]], ['In the middle latitudes in winter, while the sea cools,', [10, 15], [330, 390, 5], [7, 13, 0.5]]];
   G['A10-02'] = function (r) {
     const kind = r.pick(['flux', 'wind behind the flux', 'catching up', 'calm and windy', 'strongest uptake']);
     if (kind === 'flux') {
@@ -142,7 +142,7 @@
         a10Same(fx(f2, 2) + ' ' + fx(f2 * n[i], 0), fx(F[i], 2) + ' ' + fx(sum[i], 0));
         if (Math.abs(sum[i] % 1 - 0.5) < 0.12) again();
       });
-      return tb({ prompt: 'All through a month of ' + month + ' days the surface of a cold sea holds ' + fx(dC, 1) + ' µmol/kg less dissolved ' + a10Co2 + ' than it would in balance with the air. Calm and stormy days take turns, with the winds in the table. For this water the transfer velocity is ' + tex('k = 0.251\\,U^2') + ' in cm/h, with the wind speed ' + tex('U') + ' in m/s. Use 1 cm/h = 0.24 m/day and a density of 1025 kg/m³. Fill in the transfer velocity and the uptake on each day to two decimal places, and the uptake over all days of the kind to the nearest whole number.',
+      return tb({ prompt: 'All through a month of ' + month + ' days the surface of the sea, at 20 °C, holds ' + fx(dC, 1) + ' µmol/kg less dissolved ' + a10Co2 + ' than it would in balance with the air. Calm and stormy days take turns, with the winds in the table. At 20 °C the Schmidt number is close to 660, so the transfer velocity is ' + tex('k = 0.251\\,U^2') + ' in cm/h, with the wind speed ' + tex('U') + ' in m/s. Use 1 cm/h = 0.24 m/day and a density of 1025 kg/m³. Fill in the transfer velocity and the uptake on each day to two decimal places, and the uptake over all days of the kind to the nearest whole number.',
         header: ['Days', 'Wind (m/s)', tex('k') + ' (cm/h)', 'Uptake each day (mmol/m²)', 'Uptake in all (mmol/m²)'],
         rows: [0, 1].map(function (i) { return [n[i] + (i ? ' stormy days' : ' calm days'), fx(U[i], 1), a10Cell(k[i], 2, 0.01), a10Cell(F[i], 2, 0.01), a10Cell(sum[i], 0)]; }),
         hints: ['The difference in concentration is the same on all days. Only the transfer velocity changes, and it goes with the square of the wind.', 'The uptake of a day is ' + tex('k') + ' in m/day times the difference in mmol/m³. 1 µmol/kg is 1.025 mmol/m³.'],
@@ -165,7 +165,7 @@
       right: say(P[0]), wrong: P.slice(1).map(say),
       hints: ['Two things count: how far the water is from balance, and in which direction, and how fast the wind lets the gas through.', 'The uptake goes with ' + tex('U^2\\,(420 - p)') + ', with ' + tex('p') + ' the partial pressure in the water in µatm.'],
       why: 'The product ' + tex('U^2\\,(420 - p)') + ' is ' + tex(P[0][0] + '^2 \\times ' + (420 - P[0][1]) + ' = ' + a10M(g(P[0]))) + ' for the patch with ' + P[0][1] + ' µatm, and ' + a10N(g(P[1])) + ' and ' + a10N(g(P[2])) + ' for those with ' + P[1][1] + ' and ' + P[2][1] + ' µatm. ' +
-        ['Here the strongest wind wins, although another patch lies farther below balance.', 'Here the patch farthest below balance wins, although the wind is stronger elsewhere.', 'It has neither the strongest wind nor the lowest partial pressure.', 'It has neither the strongest wind nor the lowest partial pressure.'][want] + ' Where the water stands at ' + P[3][1] + ' µatm, more than in the air, the gas goes the other way.',
+        ['Here the strongest wind wins, although another patch lies farther below balance.', 'Here the patch farthest below balance wins, although the wind is stronger elsewhere.', 'The winner has neither the strongest wind nor the lowest partial pressure.', 'The winner has neither the strongest wind nor the lowest partial pressure.'][want] + ' Where the water stands at ' + P[3][1] + ' µatm, more than in the air, the gas goes the other way.',
       meta: { kind: kind } });
   };
 

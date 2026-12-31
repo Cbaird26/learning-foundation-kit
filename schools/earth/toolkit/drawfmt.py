@@ -975,6 +975,25 @@ def dist_any(shape, x, y):
     return dist(shape, x, y)
 
 
+def named_beside(s, d, B, fs):
+    """True when words stand right beside a shape (a row label next to its bar) or a line leads from words to it."""
+    boxes = [b for b in B if re.search(r'[^\W\d_]', b[0])]      # numbers alone, as on an axis, name nothing
+    for b in boxes:
+        xm, ym = (b[1] + b[3]) / 2, (b[2] + b[4]) / 2
+        if any(dist_any(s, x, y) <= 1.1 * fs for x, y in ((b[1], ym), (b[3], ym), (xm, b[2]), (xm, b[4]))):
+            return True
+    for l in d['shapes']:
+        if l['k'] not in ('line', 'arrow', 'pline') or l.get('ghost'):
+            continue
+        pts = l.get('pts') or [(l['x1'], l['y1']), (l['x2'], l['y2'])] if 'pts' in l or 'x1' in l else []
+        if len(pts) < 2:
+            continue
+        for p, q in ((pts[0], pts[-1]), (pts[-1], pts[0])):
+            if dist_any(s, p[0], p[1]) <= 0.3 * fs and any(b[1] - 1.2 * fs <= q[0] <= b[3] + 1.2 * fs and b[2] - fs <= q[1] <= b[4] + fs for b in boxes):
+                return True
+    return False
+
+
 def check(d, answer_ids=None):
     """Problems with a parsed drawing (and, for a hotspot, its answer IDs) as (level, message) pairs, level 'error' or
     'warning'; an empty list means fine."""
@@ -1008,7 +1027,7 @@ def check(d, answer_ids=None):
     for s in d['shapes']:
         if s.get('fill') in COLORS and not s.get('label') and s['k'] in ('rect', 'poly', 'circle', 'curve') and not s.get('ghost'):
             x0, y0, x1, y1 = bounds(s)
-            if min(x1 - x0, y1 - y0) >= 1.2 * fs and not any(dist_any(s, (b[1] + b[3]) / 2, (b[2] + b[4]) / 2) == 0 for b in B):
+            if min(x1 - x0, y1 - y0) >= 1.2 * fs and not any(dist_any(s, (b[1] + b[3]) / 2, (b[2] + b[4]) / 2) == 0 for b in B) and not named_beside(s, d, B, fs):
                 probs.append(('warning', f'the {s["fill"]} {s["k"]} at {x0:g},{y0:g} has no words in it: write the unit symbol or name on it, since some learners cannot tell the colors apart'))
     # a circle drawn in axis units is round only when the two scales agree
     axes = None

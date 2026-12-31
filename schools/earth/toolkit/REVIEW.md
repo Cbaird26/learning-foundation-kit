@@ -37,7 +37,8 @@ Earth could not have produced, and a real record quoted from memory.
    height; water runs down the gradient the heads give; ages get older downward unless the point is that they do not; a
    three-point problem, a borehole table and a map of the same area agree; densities, speeds, conductivities, fluxes and
    concentrations lie in the ranges of real materials; budgets add up; a flood series has the statistics the solution
-   claims. No invented value carries the name of a real station, river, well, mine or storm.
+   claims. No invented value carries the name of a real station, river, well, mine or storm. The drawing, the prompt and the
+   solution tell the same story: a trench log must not date the last earthquake one way and its solution another.
 6. **Real records are quoted right.** For every value or trend a lesson states from a record, read it from the record
    (`python3 toolkit/calc.py "dict(zip(*data('co2')))[2020]"`). Credit is given. The two temperature series are never mixed.
    Base periods are said. Nothing is claimed from the `enso` record after March 2022. Early hurricane and earthquake counts
@@ -50,6 +51,7 @@ Earth could not have produced, and a real record quoted from memory.
 8. **The teaching.** Does the article explain or only assert? Does it keep observation and interpretation apart? Does it
    derive what the subject derives? Does the worked example show reasoning? Do practice items apply the idea to something
    new, or could a learner answer by finding the matching sentence in the article? Do quiz items differ from practice items?
+   Does any item rest on a rule, a formula or a word that the lesson never teaches and the prompt does not give?
    Does the case stay out of the article and the examples (`python3 tests/record_reuse_audit.py CODE`, and then read for
    yourself)?
 9. **Safety, fairness and honesty.** No lesson sends a learner into danger or poses as a forecast, a warning or a
@@ -101,27 +103,20 @@ lesson, so that an interrupted review can be picked up where it stopped.
 When all thirteen files are done, run, in this order:
 
     cd /home/claude/earth && python3 toolkit/validate.py CODE
-    python3 tests/record_reuse_audit.py CODE
-    python3 tests/tolerance_audit.py --all CODE
-    python3 tests/traps_audit.py CODE        (a tolerance that accepts the mistake the solution warns about; read each hit)
-    python3 tests/sounding_audit.py CODE     (soundings no atmosphere can have)
-    python3 tests/equality_audit.py CODE     (a printed sum whose left side does not give its right side)
-    python3 tests/terms_audit.py CODE        (standard words of the subject that the course never uses: add the names that
-                                              belong to its weeks where the idea is taught, in bold, with a clause that explains them)
-    python3 tests/hotspot_labels_audit.py CODE   (a click on printed words that does not count for the region they name)
-    python3 tests/hotspot_words_audit.py CODE    (a prompt that never says in words where its marked places lie)
-    python3 tests/coriolis_audit.py CODE     (weather, ocean and climate courses: f and beta against the latitude beside them)
-    python3 tests/curve_hit_audit.py CODE    ("click the curve": is every part of the right curve clickable?)
-    python3 tests/letters_audit.py CODE      (a place in a drawing named by a letter that the lesson uses as a symbol: number the
-                                              places where a reader could mix them up)
-    python3 tests/drawing_audit.py CODE      (words that cover a mark; contour lines that cross each other)
-    python3 tests/figure_reuse_audit.py CODE (a clickable drawing that is the article's own figure again: fair for a standard
-                                              chart with a new point on it, not for a picture that the article has explained)
-    python3 tests/answer_length_audit.py CODE   (a model answer longer than its prompt allows: shorten it or raise the number)
-    python3 tests/giveaway_audit.py CODE     (a common-mistakes bullet or a list in the article that states a question's situation
-                                              and its answer; sharing the subject is normal, so read each pair)
-    python3 tests/expr_reuse_audit.py CODE   (a formula to derive that already stands higher up in the lesson)
+    python3 tests/audits.py CODE             (all the audits, each with a line that says what it looks for)
     python3 toolkit/mutate.py CODE           (every course with a code item: wrong programs that its tests let pass)
+
+Read every line that the audits list. How to take some of them:
+
+- `key`: the printed key is not the rounded value of its own check. Always an error; a wide tolerance has hidden several.
+- `traps`: a tolerance that accepts the mistake the solution warns about. Read each hit.
+- `terms`: add the missing names that belong to a week where the idea is taught, in bold, with a clause that explains them.
+- `letters`: number the places where a reader could mix a place up with a symbol; leave the rest.
+- `figure_reuse`: fair for a standard chart with a new point on it, not for a picture that the article has explained.
+- `giveaway`: sharing the subject is normal, so read each pair; an article line that states a question's situation and its
+  answer has to change.
+- `curve_hit`: is every part of the right curve clickable?
+- `answer_length`: shorten the model answer, or raise the number the prompt allows.
 
 The validator must report 0 errors and 0 warnings and the audits nothing that stands. Then append one line to
 `work/review_log.txt`, exactly: `echo "CODE reviewed: N fixes" >> /home/claude/earth/work/review_log.txt` (append only;

@@ -38,7 +38,7 @@
       return tb({ prompt: s[0] + ' Five readings give ' + a7List(x.map(function (v) { return a7T(v) + (s[2] === '%' ? '%' : ''); })) + (s[2] === '%' ? '' : ' ' + s[2]) + '. Fill in the mean, the bias with its sign, and the standard deviation, with ' + tex('n - 1') + ' in the denominator, each to two decimal places.',
         header: ['Quantity', 'Value (' + s[2] + ')'], rows: [['Mean of the readings', a7Cell(m, 2)], ['Bias', a7Cell(b, 2)], ['Standard deviation', a7Cell(sd, 2)]],
         hints: ['The bias compares the mean with the truth. The spread compares the readings with one another.', tex('s = \\sqrt{\\dfrac{\\sum (x - \\bar{x})^2}{n - 1}}') + ', with the mean of the readings and not the true value.'],
-        why: 'The mean is ' + a7T(m, 2) + ' and the bias ' + tex(fx(m, 2) + ' - ' + fx(s[1], 1) + ' = ' + fx(b, 2)) + '. The squared differences from the mean add up to ' + fx(q, 3) + ', so ' + tex('s = \\sqrt{' + fx(q, 3) + '/4} = ' + fx(sd, 2)) + '. ' + (Math.abs(b) > sd ? 'The bias is the larger fault here, and a calibration can take it away.' : 'The scatter is the larger fault here. A calibration cannot take it away, but averaging many readings makes it smaller.'),
+        why: 'The mean is ' + a7T(m, 2) + ' and the bias ' + tex(fx(m, 2) + ' - ' + fx(s[1], 1) + ' = ' + fx(b, 2)) + '. The squared differences from the mean add up to ' + fx(q, 3) + ', so ' + tex('s = \\sqrt{' + fx(q, 3) + '/4} = ' + fx(sd, 2)) + '. ' + (Math.abs(b) > sd ? 'The bias is the larger fault here, and a calibration can take it away.' : 'The scatter is the larger fault here. A calibration cannot take it away, but the mean of many readings suffers less from it.'),
         meta: { kind: kind, py: '[earth.mean(' + JSON.stringify(x) + '), earth.mean([v - ' + s[1] + ' for v in ' + JSON.stringify(x) + ']), earth.stdev(' + JSON.stringify(x) + ')]' } });
     }
     const s = r.pick(a7Moves), y0 = r.step.apply(null, s[4]), y1 = r.step.apply(null, s[5]), tau = r.step.apply(null, s[6]), D = y0 - y1, u = s[3], say = function (y) { return a7T(y, u === '%' ? 0 : 1) + u; };
@@ -63,45 +63,48 @@
       const t = Math.round(tau * r.step(0.5, 2, 0.1)), y = roundTo(y1 + D * Math.exp(-t / tau), 1), q = D / (y - y1), T = t / Math.log(q);
       return num({ prompt: s[0] + ' ' + s[1] + say(y0) + s[2] + say(y1) + '. After ' + t + ' s it reads ' + a7T(y) + u + '. ' + law + ' What is its time constant ' + tex('\\tau') + '? Answer in seconds to three significant figures.',
         answer: T, sf: 3, unit: 's', hints: ['Compare the difference from the truth at the start with the difference that is left.', tex('e^{-t/\\tau}') + ' is the share that is left. Take the natural logarithm of it.'],
-        why: 'The difference fell from ' + fx(Math.abs(D), 1) + ' to ' + fx(Math.abs(y - y1), 1) + ', so ' + tex('\\tau = \\dfrac{' + t + '}{\\ln(' + fx(Math.abs(D), 1) + '/' + fx(Math.abs(y - y1), 1) + ')} = \\dfrac{' + t + '}{' + fx(Math.log(q), 4) + '} = ' + sg(T, 3)) + ' s. A sensor in a stronger wind would follow faster, because the time constant falls as the air moves faster past it.',
+        why: 'The difference fell from ' + fx(Math.abs(D), 1) + ' to ' + fx(Math.abs(y - y1), 1) + ', so ' + tex('\\tau = \\dfrac{' + t + '}{\\ln(' + fx(Math.abs(D), 1) + '/' + fx(Math.abs(y - y1), 1) + ')} = \\dfrac{' + t + '}{' + fx(Math.log(q), 4) + '} = ' + sg(T, 3)) + ' s. ' + (u === '%' ? 'In colder air the same sensor would follow more slowly, because vapor moves more slowly in and out of a cold film.' : 'A sensor in a stronger wind would follow faster, because the time constant falls as the air moves faster past it.'),
         meta: { kind: kind, py: 'earth.solve(lambda T: (' + y0 + ' - (' + y1 + ')) * math.exp(-' + t + ' / T) - (' + y + ' - (' + y1 + ')), 1, 5000)' } });
     }
     // a sensor judged by two limits: which of its two faults is too large
     const T = r.pick(a7Tests), lim = T[2] === '%' ? [2, 1.5] : T[2] === 'hPa' ? [0.4, 0.3] : [0.3, 0.2], badB = r.int(0, 1) === 1, badS = r.int(0, 1) === 1, sg1 = r.pick([-1, 1]);
     const off = sg1 * lim[0] * (badB ? r.step(1.6, 2.8, 0.1) : r.step(0, 0.5, 0.1)), w = lim[1] * (badS ? 1.9 : 0.5), x = [1, 2, 3, 4, 5].map(function () { return roundTo(T[1] + off + w * r.step(-1.5, 1.5, 0.1), 1); }), m = E().mean(x), b = m - T[1], sd = E().stdev(x);
     if (badB ? Math.abs(b) < 1.35 * lim[0] : Math.abs(b) > 0.7 * lim[0]) again();
-    if (badS ? sd < 1.35 * lim[1] : sd > 0.75 * lim[1]) again();
+    if (badS ? sd < 1.35 * lim[1] : sd > 0.75 * lim[1] || sd < 0.04) again();
     const tell = function (p, q) { return p && q ? 'Its bias and its spread are both too large.' : p ? 'Its bias is too large, and its spread is within the limit.' : q ? 'Its bias is within the limit, and its spread is too large.' : 'Its bias and its spread are both within the limits.'; };
     const unit = function (v, d, plus) { return a7T(v, d, plus) + (T[2] === '%' ? ' percentage points' : ' ' + T[2]); };
     return mc(r, { prompt: T[0] + ' Five readings give ' + a7List(x.map(function (v) { return a7T(v) + (T[2] === '%' ? '%' : ''); })) + (T[2] === '%' ? '' : ' ' + T[2]) + '. A network accepts a sensor whose bias is no larger than ' + unit(lim[0], 1) + ', up or down, and whose standard deviation, with ' + tex('n - 1') + ', is no larger than ' + unit(lim[1], 1) + '. What do the readings say about this one?',
       right: tell(badB, badS), wrong: [tell(badB, !badS), tell(!badB, badS), tell(!badB, !badS)],
       hints: ['Judge the two faults one at a time: how far the mean lies from the truth, and how far the readings lie from one another.', 'Work out the mean first. The standard deviation is measured from that mean, not from the true value.'],
-      why: 'The mean is ' + a7T(m, 2) + ', a bias of ' + unit(b, 2, true) + ', and the standard deviation is ' + unit(sd, 2) + '. ' + (badB && badS ? 'A calibration would cure the first fault and leave the second.' : badB ? 'So steady an error can be taken out by calibration.' : badS ? 'No correction takes scatter away; only the average of many readings makes it smaller.' : 'The sensor can go into service as it is.'),
+      why: 'The mean is ' + a7T(m, 2) + ', a bias of ' + unit(b, 2, true) + ', and the standard deviation is ' + unit(sd, 2) + '. ' + (badB && badS ? 'A calibration would cure the first fault and leave the second.' : badB ? 'So steady an error can be taken out by calibration.' : badS ? 'No correction takes scatter away; only the mean of many readings suffers less from it.' : 'The sensor can go into service as it is.'),
       meta: { kind: kind } });
   };
 
   const a7Light = tex('3.00\\times10^8\\ \\mathrm{m/s}');
+  // what sends an echo, and how far out (km) the lowest beam still meets it: shallow snow is soon below the beam
+  const a7Echoes = [['A shower', 'a shower', 150], ['A snow squall', 'a snow squall', 100], ['A line of storms', 'a line of storms', 228]];
   // the bands of weather radars: wavelength in cm
   const a7Bands = [[10, 11, 0.1], [5.3, 5.7, 0.1], [3.1, 3.3, 0.1]];
   G['A7-04'] = function (r) {
     const kind = r.pick(['echo time', 'storm in the wrong place', 'range against speed', 'two settings', 'setting that serves both']);
     if (kind === 'echo time') {
+      const s = r.pick(a7Echoes);
       if (r.int(0, 1)) {
-        const t = r.int(120, 1380), d = 0.15 * t;
-        return num({ prompt: 'A weather radar sends out a pulse. The echo of ' + r.pick(['a shower', 'a snow squall', 'a line of storms']) + ' comes back ' + a7N(t) + ' μs later. Radio waves travel at ' + a7Light + ', and 1 μs is ' + tex('10^{-6}') + ' s. How far away is it? Answer in kilometers to one decimal place.',
+        const t = r.int(120, Math.round(s[2] / 0.15)), d = 0.15 * t;
+        return num({ prompt: 'A weather radar sends out a pulse. The echo of ' + s[1] + ' comes back ' + a7N(t) + ' μs later. Radio waves travel at ' + a7Light + ', and 1 μs is ' + tex('10^{-6}') + ' s. How far away is it? Answer in kilometers to one decimal place.',
           answer: d, dp: 1, unit: 'km', hints: ['Where was the wave halfway through that time?', 'The wave covers the distance twice, so ' + tex('r = ct/2') + '.'],
           why: tex('r = \\dfrac{3.00\\times10^8 \\times ' + a7M(t) + '\\times10^{-6}}{2} = ' + a7M(150 * t)) + ' m, or ' + fx(d, 1) + ' km. Without the 2 the result would be the whole trip, out and back.',
           meta: { kind: kind, py: '3e8 * (' + t + 'e-6 / 2) / 1000' } });
       }
-      const d = r.step(24, 228, 1), t = d / 0.15;
-      return num({ prompt: r.pick(['A shower', 'A snow squall', 'A line of storms']) + ' stands ' + d + ' km from a weather radar. Radio waves travel at ' + a7Light + '. How long after a pulse leaves the radar does its echo come back? Answer in microseconds, to the nearest whole number.',
-        answer: t, dp: 0, unit: 'μs', hints: ['The wave must reach the rain and return.', tex('t = 2r/c') + ', with the range in meters. One second is a million microseconds.'],
+      const d = r.step(24, s[2], 1), t = d / 0.15;
+      return num({ prompt: s[0] + ' stands ' + d + ' km from a weather radar. Radio waves travel at ' + a7Light + '. How long after a pulse leaves the radar does its echo come back? Answer in microseconds, to the nearest whole number.',
+        answer: t, dp: 0, unit: 'μs', hints: ['The wave must reach the target and return.', tex('t = 2r/c') + ', with the range in meters. One second is a million microseconds.'],
         why: tex('t = \\dfrac{2 \\times ' + a7M(d * 1000) + '}{3.00\\times10^8} = ' + tsg(t * 1e-6, 4)) + ' s, or ' + a7N(Math.round(t)) + ' μs. Every 150 m of range adds one microsecond.',
         meta: { kind: kind, py: '2 * ' + d + ' / 0.3' } });
     }
     if (kind === 'storm in the wrong place') {
       const f = r.step(700, 1300, 10), R = 150000 / f, d = r.int(Math.ceil(R) + 12, Math.min(290, Math.floor(1.9 * R))), x = d - R;
-      return num({ prompt: 'A weather radar sends out ' + a7N(f) + ' pulses a second. ' + r.pick(['A tall storm', 'A line of tall storms', 'A band of heavy rain']) + ' stands ' + d + ' km away. Its echo returns only after the next pulse has left, and the radar takes it for an echo of that pulse. Radio waves travel at ' + a7Light + '. At what distance does the radar show it? Answer in kilometers to one decimal place.',
+      return num({ prompt: 'A weather radar sends out ' + a7N(f) + ' pulses a second. ' + r.pick(['A tall storm', 'A line of tall storms', 'A cluster of tall storms']) + ' stands ' + d + ' km away. Its echo returns only after the next pulse has left, and the radar takes it for an echo of that pulse. Radio waves travel at ' + a7Light + '. At what distance does the radar show it? Answer in kilometers to one decimal place.',
         answer: x, dp: 1, unit: 'km', hints: ['How far out can an echo come from and still return before the next pulse leaves?', 'The unambiguous range is ' + tex('c/(2\\,\\mathrm{PRF})') + ', with PRF the number of pulses a second. An echo from beyond it appears that much too close.'],
         why: 'The unambiguous range is ' + tex('\\dfrac{3.00\\times10^8}{2 \\times ' + a7M(f) + '} = ' + a7M(Math.round(1000 * R))) + ' m, or ' + fx(R, 1) + ' km, so the storm appears at ' + tex(d + ' - ' + fx(R, 1) + ' = ' + fx(d - roundTo(R, 1), 1)) + ' km. If the radar changed its pulse rate, this false echo would jump while the true ones stayed in place.',
         meta: { kind: kind, py: '((2 * ' + d + 'e3 / 3e8) - 1 / ' + f + ') * 3e8 / 2 / 1000' } });
@@ -111,13 +114,13 @@
       if (back) {
         const v = r.int(lam > 8 ? 18 : 10, lam > 8 ? 38 : 24), R = k / v / 1000;
         return num({ prompt: 'A Doppler radar works at a wavelength of ' + fx(lam, 1) + ' cm. Its pulses come just often enough to measure speeds of up to ' + v + ' m/s, toward it or away from it, without folding. Radio waves travel at ' + a7Light + '. Out to what distance does it show every echo in its true place? Answer in kilometers to one decimal place.',
-          answer: R, dp: 1, tol: 0.1, unit: 'km', hints: ['One number ties the two limits together: how many pulses the radar sends out in a second.', 'Find it from ' + tex('v_\\mathrm{max} = \\mathrm{PRF}\\,\\lambda/4') + ', then use ' + tex('r_\\mathrm{max} = c/(2\\,\\mathrm{PRF})') + '.'],
-          why: tex('\\mathrm{PRF} = \\dfrac{4 \\times ' + v + '}{' + fx(lam / 100, 3) + '} = ' + a7M(roundTo(400 * v / lam, 1))) + ' pulses a second, and ' + tex('r_\\mathrm{max} = \\dfrac{3.00\\times10^8}{2 \\times ' + a7M(roundTo(400 * v / lam, 1)) + '} = ' + a7M(Math.round(1000 * R))) + ' m, or ' + fx(R, 1) + ' km. A radar that must measure faster winds has to put up with a shorter range.',
+          answer: R, dp: 1, tol: 0.1, unit: 'km', hints: ['One number ties the two limits together: how many pulses the radar sends out in a second.', 'Find it from ' + tex('v_\\mathrm{max} = \\mathrm{PRF}\\,\\lambda/4') + ', with one decimal, then use ' + tex('r_\\mathrm{max} = c/(2\\,\\mathrm{PRF})') + '.'],
+          why: tex('\\mathrm{PRF} = \\dfrac{4 \\times ' + v + '}{' + fx(lam / 100, 3) + '} = ' + a7M(roundTo(400 * v / lam, 1))) + ' pulses a second, and ' + tex('r_\\mathrm{max} = \\dfrac{3.00\\times10^8}{2 \\times ' + a7M(roundTo(400 * v / lam, 1)) + '} = ' + tsg(1000 * R, 4)) + ' m, or ' + fx(R, 1) + ' km. A radar that must measure faster winds has to put up with a shorter range.',
           meta: { kind: kind, py: '3e8 * ' + lam + ' / 100 / (8 * ' + v + ') / 1000' } });
       }
       const X = r.step(90, 230, 5), v = k / (X * 1000), f = 150000 / X;
       return num({ prompt: 'A Doppler radar works at a wavelength of ' + fx(lam, 1) + ' cm. It must show every echo out to ' + X + ' km in its true place, and sends out its pulses as often as that allows. Radio waves travel at ' + a7Light + '. What is the greatest speed, toward it or away from it, that it can then measure without folding? Answer in m/s to one decimal place.',
-        answer: v, dp: 1, tol: 0.1, unit: 'm/s', hints: ['Each pulse must have time to travel to the farthest echo and back before the next one leaves. How many pulses a second does that allow?', 'From ' + tex('r_\\mathrm{max} = c/(2\\,\\mathrm{PRF})') + ' find the pulse rate, then use ' + tex('v_\\mathrm{max} = \\mathrm{PRF}\\,\\lambda/4') + '.'],
+        answer: v, dp: 1, tol: 0.1, unit: 'm/s', hints: ['Each pulse must have time to travel to the farthest echo and back before the next one leaves. How many pulses a second does that allow?', 'From ' + tex('r_\\mathrm{max} = c/(2\\,\\mathrm{PRF})') + ' find the pulse rate, with one decimal, then use ' + tex('v_\\mathrm{max} = \\mathrm{PRF}\\,\\lambda/4') + '.'],
         why: tex('\\mathrm{PRF} = \\dfrac{3.00\\times10^8}{2 \\times ' + a7M(X * 1000) + '} = ' + a7M(roundTo(f, 1))) + ' pulses a second, and ' + tex('v_\\mathrm{max} = \\dfrac{' + a7M(roundTo(f, 1)) + ' \\times ' + fx(lam / 100, 3) + '}{4} = ' + fx(v, 1)) + ' m/s. ' + (v < 25 ? 'Many storms bring faster winds than this, so their speeds will fold.' : 'Only the strongest storms bring faster winds than this.'),
         meta: { kind: kind, py: '3e8 / ' + X + 'e3 * (' + lam + ' / 100) / 8' } });
     }

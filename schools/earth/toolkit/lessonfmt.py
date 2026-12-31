@@ -345,7 +345,7 @@ def build_ngn(item, t, f, sec):
                 tv = float(f['tol'])
             except ValueError:
                 raise FormatError(f"{where}: tol: must be a number, or a share such as 1%")
-            tols = [tv for _ in ans]
+            tols = [max(tv, t0) for t0 in tols]      # it widens a blank and never narrows one below half a unit of its last place
         item['tols'] = tols
 
 
@@ -427,6 +427,15 @@ def figures(obj, path=''):
     return obj
 
 
+def titled(m):
+    """A material whose first line is a bare title ("Section 1") shows it as a heading of its own, not as the start of a sentence."""
+    first, nl, rest = m.partition('\n')
+    t = first.strip()
+    if nl and rest.strip() and t and len(t) <= 90 and not re.search(r'[.:!?;,]\**$', t) and not t.startswith(('|', '`', '*', '-', '#', '$')):
+        return '**' + t + '**\n\n' + rest.lstrip('\n')
+    return m
+
+
 def parse_lesson(text):
     secs = parse_sections(text)
     lesson = {'examples': [], 'practice': [], 'quiz': [], 'mistakes': []}
@@ -478,7 +487,7 @@ def parse_project(text):
             proj['deliverables'] = f.get('deliverable', [])
             proj['rubric'] = f.get('rubric', [])
             proj['tutor'] = f.get('tutor', [])
-            proj['materials'] = f.get('material', [])
+            proj['materials'] = [titled(m) for m in f.get('material', [])]
             if 'safety' in f:
                 proj['safety'] = f['safety']
             if 'key' in f:      # the answer key: the page keeps it folded away until the learner asks for it
